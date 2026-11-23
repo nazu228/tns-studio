@@ -35,7 +35,7 @@
 12. `sync_manager.py`, `cloud_sync.py`, `sync_config.json`, `updater.py`, `windows_update.py` — всё, что связано с Yandex/S3, выпиливаем.
 13. `docs/CHRYSAOR_HANDOFF_PROMPT.md` — этот файл; `docs/TNS_MIGRATION_PLAN.md` и `docs/HANDOFF_PROMPT.md` в TNS-репо — как шаблон структуры и parity harness.
 
-**Важно:** исходник в `tmz-source` неполный. В установленной копии есть файлы, которых нет в репо-снапшоте: `app_gui.py`, `capture_1c.py`, `capture_frameless.py`, `cloud_sync.py`, `database_safety.py`, `excel_engine.py`, `launcher_chrysaor.py`, `local_api_guard.py`, `publish_release.py`, `sync_manager.py`, `tmz_server.py`, `test_engine.py`, `ui_sync_components.py`, `updater.py`, `update_helper.py`, `windows_update.py`, `release_info.json`, `release_notes_*.md`, `СТУДИЯ.spec`, 4 BAT/cmd-лаунчера, `samples/`, `releases/latest.json`, `release_yandex/*.py`. Бинарники (`СТУДИЯ.exe`, `update_helper.exe`, zip-релизы) и `sync_config.json` (DPAPI-блоб) — только SHA256 в `docs/inventory.md`, не коммитить. **11 файлов расходятся** репо↔установленная (правки 14–16.11 не задеплоены): `appearance_settings.py`, `autopilot_core.py`, `autopilot_driver.py`, `autopilot_driver_v2.py`, `autopilot_windows.py`, `district_geometry.py`, `sara_console.py`, `static/js/spreadsheet.js`, `static/js/sync_ui.js`, `static/styles/components.css`, `static/styles/main.css`. Решение: **установленная (работающая) версия = baseline**, репо-версии фиксируются хэшами в inventory. Сначала сверь и зафиксируй полный срез в `legacy/`, иначе миграция начнётся с дырами.
+**Важно:** исходник в `tmz-source` неполный. В установленной копии есть файлы, которых нет в репо-снапшоте: `app_gui.py`, `capture_1c.py`, `capture_frameless.py`, `cloud_sync.py`, `database_safety.py`, `excel_engine.py`, `launcher_chrysaor.py`, `local_api_guard.py`, `publish_release.py`, `sync_manager.py`, `tmz_server.py`, `test_engine.py`, `ui_sync_components.py`, `updater.py`, `update_helper.py`, `windows_update.py`, `release_info.json`, `release_notes_*.md`, `Хрисаор.spec`, 4 BAT/cmd-лаунчера, `samples/`, `releases/latest.json`, `release_yandex/*.py`. Бинарники (`Хрисаор.exe`/`СТУДИЯ.exe`, `update_helper.exe`, zip-релизы) и `sync_config.json` (DPAPI-блоб) — только SHA256 в `docs/inventory.md`, не коммитить. **Сверка побайтово (2026-11-23): контент репо HEAD `d390f74` == установленная копия для ВСЕХ общих файлов.** Ложные «расхождения» 11 файлов и `report_workspace.py` — артефакт CRLF/LF (raw-байты vs LF-блобы git); после нормализации EOL контент идентичен: `report_workspace.py` паст = CRLF-двойник установленной (18632 без CR = 18336). Сначала зафиксируй полный срез в `legacy/`, иначе миграция начнётся с дырами.
 
 ---
 
@@ -69,7 +69,7 @@
 | 1С | Сначала Rust spike; при провале — минимальный native sidecar |
 | No-code | Позже; сейчас не делать. Визуальный no-code — отдельный продукт |
 | Next.js | Не использовать для десктопа; Vite. Next.js только если появится веб-версия |
-| Baseline | Установленная копия (v1.1.2 build 2026-11-09-sara, работающая) — эталон поведения; repo HEAD `d390f74` фиксируется хэшами в inventory |
+| Baseline | Установленная копия (v1.1.2 build 2026-11-09-sara, работающая) — эталон поведения; побайтовая сверка 2026-11-23: контент == HEAD `d390f74` (разница только CRLF/LF) |
 | Каталог | Одноразовый локальный импорт текущих данных (kb_1c_catalog 5125 поз. и т.д.) из установленной БД, без облака |
 | История/журнал | Чистая: journal/workspace-историю не переносим |
 | Входные отчёты | И `.xls`, и `.xlsx` (читать оба; calamine) |
