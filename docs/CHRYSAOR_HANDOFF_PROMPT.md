@@ -3,9 +3,10 @@
 > Скопируй этот файл целиком в новый чат или скажи агенту:  
 > «Прочитай `docs/CHRYSAOR_HANDOFF_PROMPT.md` и продолжай миграцию Chrysaor».
 >
-> Репозиторий: `nazu228/tmz-studio` (**private**).  
-> Канонический исходник: `C:\Users\admin\Documents\Codex\2026-10-19\new-chat-2\work\tmz-source`.  
-> Установленная копия (только чтение, эталон поведения): `C:\Users\admin\AppData\Local\Programs\TMZ_Studio`.  
+> Репозиторий: `nazu228/tmz-studio` (**private**, default `master`, baseline-коммит `d390f74`, 2026-11-16 «include full local workspace snapshot»).  
+> Канонический исходник: **GitHub `nazu228/tmz-studio`** (клон: `C:\Users\admin\projects\tmz-studio`, ветка `parity-harness`). Локальная копия того же среза: `C:\Users\admin\Documents\Codex\2026-10-27\files-pasted-by-the-user-c\work\tmz-source` (паст 2026-10-27; в 37 файлах старнее `d390f74`).  
+> ~~`C:\Users\admin\Documents\Codex\2026-10-19\new-chat-2\work\tmz-source`~~ — устаревший снапшот v~1.0.x (app.py 48КБ, autopilot.js 75КБ, без GUI-файлов), НЕ канон.  
+> Установленная копия (только чтение, эталон поведения): `C:\Users\admin\AppData\Local\Programs\TMZ_Studio` (release_info.json v1.1.2 build 2026-11-09-sara; санкционированные деплои пульта Сары до 2026-11-13).  
 > Референс миграции TNS: `C:\Users\admin\projects\tns-studio`, ветка `parity-harness`, файл `docs/HANDOFF_PROMPT.md`.
 
 ---
@@ -34,7 +35,7 @@
 12. `sync_manager.py`, `cloud_sync.py`, `sync_config.json`, `updater.py`, `windows_update.py` — всё, что связано с Yandex/S3, выпиливаем.
 13. `docs/CHRYSAOR_HANDOFF_PROMPT.md` — этот файл; `docs/TNS_MIGRATION_PLAN.md` и `docs/HANDOFF_PROMPT.md` в TNS-репо — как шаблон структуры и parity harness.
 
-**Важно:** исходник в `tmz-source` неполный. В установленной копии есть файлы, которых нет в снапшоте (`app_gui.py`, `capture_1c.py`, `capture_frameless.py`, `cloud_sync.py`, `database_safety.py`, `district_geometry.py`, `excel_engine.py`, `launcher_chrysaor.py`, `local_api_guard.py`, `manual_marks.py`, `publish_release.py`, `report_workspace.py`, `sara_console.py`, `sync_config.json`, `sync_manager.py`, `ui_sync_components.py`, `updater.py`, `windows_update.py`). Сначала сверь и зафиксируй полный срез в `legacy/`, иначе миграция начнётся с дырами.
+**Важно:** исходник в `tmz-source` неполный. В установленной копии есть файлы, которых нет в репо-снапшоте: `app_gui.py`, `capture_1c.py`, `capture_frameless.py`, `cloud_sync.py`, `database_safety.py`, `excel_engine.py`, `launcher_chrysaor.py`, `local_api_guard.py`, `publish_release.py`, `sync_manager.py`, `tmz_server.py`, `test_engine.py`, `ui_sync_components.py`, `updater.py`, `update_helper.py`, `windows_update.py`, `release_info.json`, `release_notes_*.md`, `СТУДИЯ.spec`, 4 BAT/cmd-лаунчера, `samples/`, `releases/latest.json`, `release_yandex/*.py`. Бинарники (`СТУДИЯ.exe`, `update_helper.exe`, zip-релизы) и `sync_config.json` (DPAPI-блоб) — только SHA256 в `docs/inventory.md`, не коммитить. **11 файлов расходятся** репо↔установленная (правки 14–16.11 не задеплоены): `appearance_settings.py`, `autopilot_core.py`, `autopilot_driver.py`, `autopilot_driver_v2.py`, `autopilot_windows.py`, `district_geometry.py`, `sara_console.py`, `static/js/spreadsheet.js`, `static/js/sync_ui.js`, `static/styles/components.css`, `static/styles/main.css`. Решение: **установленная (работающая) версия = baseline**, репо-версии фиксируются хэшами в inventory. Сначала сверь и зафиксируй полный срез в `legacy/`, иначе миграция начнётся с дырами.
 
 ---
 
@@ -44,9 +45,9 @@
 - Локальный HTTP-сервер: `ThreadingHTTPServer` на `127.0.0.1:8765`, `SimpleHTTPRequestHandler` для статики; есть `find_free_port(8765)`.
 - Экраны/табы: **editor**, **preview**, **guide**, **autopilot**; облачная модалка (overview/settings/diagnostics), HUD автопилота, консоль Sara.
 - API (зафиксировать golden-ответами):
-  - GET: `/api/config`, `/api/demo`, `/api/history`, `/api/clipboard`, `/api/updater/check`, `/api/sync/status`, `/api/sync/db-progress`, `/api/sync/download-progress`, `/api/sync/config`, `/api/autopilot/state`, `/api/autopilot/history`, `/api/autopilot/targets`, `/api/autopilot/queue`, `/api/autopilot/catalog`, `/api/autopilot/articles`.
-  - POST: `/api/validate`, `/api/generate`, `/api/open-file`, `/api/open-folder`, `/api/window-action`, `/api/sync/check`, `/api/sync/download-update`, `/api/sync/cancel-download`, `/api/sync/apply-update`, `/api/sync/db/pull`, `/api/sync/db/push`, `/api/sync/diagnostics`, `/api/sync/config`, `/api/autopilot/load`, `/api/autopilot/upload`, `/api/autopilot/teach`, `/api/autopilot/undo-teach`, `/api/autopilot/import-catalog`, `/api/autopilot/reconcile`, `/api/autopilot/recover`, `/api/autopilot/bind`, `/api/autopilot/start`, `/api/autopilot/step-action`.
-- Статика (текущие размеры): `index.html` ~53KB; `app.js` ~26KB, `autopilot.js` ~75KB, `sync_ui.js` ~38KB, `editor_sync.js` ~7KB, `motion.js` ~7.5KB, `spreadsheet.js` ~6.4KB, `audio.js` ~3.8KB; CSS: `tokens.css` ~3.8KB, `components.css` ~23KB, `main.css` ~20KB, `autopilot.css` ~20KB, `animations.css` ~3.5KB.
+  - GET: `/api/appearance`, `/api/config`, `/api/demo`, `/api/history`, `/api/clipboard`, `/api/updater/check`, `/api/sync/status`, `/api/sync/db-progress`, `/api/sync/download-progress`, `/api/sync/config`, `/api/autopilot/state`, `/api/autopilot/history`, `/api/autopilot/reports`, `/api/autopilot/targets`, `/api/autopilot/queue`, `/api/autopilot/catalog`, `/api/autopilot/articles`, `/api/autopilot/house-groups`.
+  - POST: `/api/appearance`, `/api/validate`, `/api/generate`, `/api/open-file`, `/api/open-folder`, `/api/window-action`, `/api/sync/*` (9 шт: check, download-update, cancel-download, apply-update, db/pull, db/push, diagnostics, config + последний — см. app.py; **удалить, не портировать**), `/api/autopilot/load`, `/api/autopilot/upload`, `/api/autopilot/reopen`, `/api/autopilot/report-summary`, `/api/autopilot/report-view`, `/api/autopilot/manual-marks`, `/api/autopilot/teach`, `/api/autopilot/undo-teach`, `/api/autopilot/import-catalog`, `/api/autopilot/house-group`, `/api/autopilot/house-groups/import`, `/api/autopilot/reconcile`, `/api/autopilot/link-posted-report`, `/api/autopilot/unlink-posted-report`, `/api/autopilot/recover`, `/api/autopilot/bind`, `/api/autopilot/start`, `/api/autopilot/step-action`.
+- Статика v1.1.5 (размеры): `index.html` ~57КБ; `app.js` ~32КБ, `autopilot.js` ~142КБ, `sync_ui.js` ~38КБ (удаляем), `editor_sync.js` ~7КБ, `motion.js` ~7.5КБ, `spreadsheet.js` ~6.4КБ, `audio.js` ~3.8КБ; CSS: `tokens.css` ~3.8КБ, `components.css` ~23КБ, `main.css` ~20КБ, `autopilot.css` ~37КБ, `animations.css` ~3.5КБ.
 - Backend: Python 3, PySide6, QWebEngine, `ctypes`/`win32`/COM/UIA, `sqlite3`, `openpyxl`, `QThread`/`QTimer`, `QPainter`.
 - Обновления и синхронизация БД сейчас — **Yandex Cloud Object Storage** (`storage.yandexcloud.net`, bucket `ajeftdaam8hhmrujr94k`, region `ru-central1`); `sync_config.json` содержит DPAPI-блоб. Всё это удаляется.
 - Репозиторий `nazu228/tmz-studio` — private. Не публиковать пользовательские данные/секреты. Установленную копию не редактировать.
@@ -68,6 +69,12 @@
 | 1С | Сначала Rust spike; при провале — минимальный native sidecar |
 | No-code | Позже; сейчас не делать. Визуальный no-code — отдельный продукт |
 | Next.js | Не использовать для десктопа; Vite. Next.js только если появится веб-версия |
+| Baseline | Установленная копия (v1.1.2 build 2026-11-09-sara, работающая) — эталон поведения; repo HEAD `d390f74` фиксируется хэшами в inventory |
+| Каталог | Одноразовый локальный импорт текущих данных (kb_1c_catalog 5125 поз. и т.д.) из установленной БД, без облака |
+| История/журнал | Чистая: journal/workspace-историю не переносим |
+| Входные отчёты | И `.xls`, и `.xlsx` (читать оба; calamine) |
+| Sara/пульт | Текущая реализация ненадёжна (зависания, циклы «перепроверить», кривые кнопки пульта, инцидент не-тех данных) — цель: **починить надёжность, НЕ воспроизводить баги**; Phase 7; допустим native-фолбэк |
+| 1С-среда | Открытая сейчас база `1cv8c` — рабочая: тесты пассивным UIA-чтением разрешены; документы НЕ проводить/НЕ записывать; если создал — закрыть без сохранения или под присмотром юзера |
 
 ---
 
