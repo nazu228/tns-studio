@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import {
   backupDb,
   cancelStatement,
@@ -7,15 +8,18 @@ import {
   listenProcessProgress,
   openFile,
   openFolder,
+  openUrl,
   pickFile,
   pickFolder,
   processPdf,
   processStatement,
+  updateCheck,
   type DetectResult,
   type HistoryEntry,
   type Mode,
   type ProcessResult,
   type StatementKind,
+  type UpdateInfo,
 } from "./ipc";
 import { Board } from "./Board";
 import { Titlebar, type LedTone } from "./Titlebar";
@@ -24,6 +28,7 @@ import {
   Building2,
   Cpu,
   DatabaseBackup,
+  Download,
   FileSpreadsheet,
   FileText,
   FolderInput,
@@ -34,6 +39,7 @@ import {
   Info,
   LoaderCircle,
   Moon,
+  RefreshCw,
   ScanSearch,
   ShieldCheck,
   Sigma,
@@ -46,6 +52,7 @@ import {
 import "@fontsource-variable/unbounded";
 import "@fontsource-variable/golos-text";
 import "@fontsource-variable/jetbrains-mono";
+import packageInfo from "../package.json";
 import "./styles.css";
 
 type Tab = "dom" | "gorod";
@@ -310,6 +317,11 @@ export default function App() {
   const [backupMessage, setBackupMessage] = useState("");
   const [alert, setAlert] = useState<string | null>(null);
   const [hotBlocks, setHotBlocks] = useState<Record<string, boolean>>({});
+  const [appVersion, setAppVersion] = useState(packageInfo.version);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const blipTimers = useRef<Record<string, number>>({});
   const blip = (block: string) => {
@@ -334,6 +346,10 @@ export default function App() {
   useEffect(() => {
     if (!calculating) modeRef.current = mode;
   }, [mode, calculating]);
+
+  useEffect(() => {
+    getVersion().then(setAppVersion).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -529,6 +545,28 @@ export default function App() {
     }
   };
 
+  const checkUpdates = async () => {
+    setUpdateOpen(true);
+    setUpdateChecking(true);
+    setUpdateError(null);
+    setUpdateInfo(null);
+    try {
+      setUpdateInfo(await updateCheck());
+    } catch (error) {
+      setUpdateError(errorText(error));
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const openReleasePage = async () => {
+    try {
+      await openUrl("https://github.com/nazu228/tns-studio/releases/latest");
+    } catch (error) {
+      setUpdateError(errorText(error));
+    }
+  };
+
   const openResultFile = () => {
     if (!activeResult) return;
     openFile(activeResult.target_path).catch((error: unknown) => setStatusLine(errorText(error), "warn"));
@@ -567,7 +605,7 @@ export default function App() {
 
       <main className="shell">
         <div className="stage" aria-hidden="true">
-          <span className="stage-tag left">TNS-CALC · DIE REV 0.2.2</span>
+          <span className="stage-tag left">TNS-CALC · DIE REV {appVersion}</span>
           <span className="stage-tag right">X1 12.000 MHz · 3 nm</span>
         </div>
 
@@ -883,7 +921,16 @@ export default function App() {
                   <span>—</span>
                 )}
               </div>
-              <div className="version">v0.2.2</div>
+              <button
+                className={`btn ghost sm update-btn ${updateChecking ? "spin" : ""}`}
+                onClick={() => void checkUpdates()}
+                disabled={updateChecking}
+                title="Проверить обновления на GitHub"
+              >
+                <RefreshCw className="icon" />
+                Обновления
+              </button>
+              <div className="version">v{appVersion}</div>
             </footer>
           </div>
         </section>
@@ -1029,6 +1076,67 @@ export default function App() {
                 Создать бэкап БД
               </button>
               <button className="btn primary" onClick={() => setHistoryOpen(false)}>
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {updateOpen && (
+        <div className="modal-backdrop" onClick={() => setUpdateOpen(false)}>
+          <div
+            className="modal update-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="update-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <RefreshCw className="icon" />
+              <h2 id="update-title">Обновления</h2>
+              <button
+                className="btn ghost alert-close close-btn"
+                aria-label="Закрыть обновления"
+                onClick={() => setUpdateOpen(false)}
+              >
+                <X className="icon" />
+              </button>
+            </div>
+            <div className="modal-body">
+              {updateChecking ? (
+                <div className="history-empty">Проверяем GitHub Releases...</div>
+              ) : updateError ? (
+                <div className="history-empty bad">{updateError}</div>
+              ) : updateInfo && updateInfo.available ? (
+                <>
+                  <p className="lead">
+                    Доступна новая версия <b>v{updateInfo.version}</b>. У вас установлена v{updateInfo.current_version}.
+                  </p>
+                  {updateInfo.date && <div className="update-meta">Опубликовано: {updateInfo.date}</div>}
+                  {updateInfo.body && <pre className="update-notes">{updateInfo.body}</pre>}
+                  <p className="update-hint">
+                    Установщик скачается со страницы GitHub Releases. История, настройки и база данных сохранятся.
+                  </p>
+                </>
+              ) : (
+                <p className="lead">У вас последняя версия — v{appVersion}.</p>
+              )}
+            </div>
+            <div className="modal-foot">
+              {updateInfo && updateInfo.available && !updateChecking && !updateError && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    blip("writer");
+                    void openReleasePage();
+                  }}
+                >
+                  <Download className="icon" />
+                  Скачать с GitHub
+                </button>
+              )}
+              <button className="btn" onClick={() => setUpdateOpen(false)}>
                 Закрыть
               </button>
             </div>

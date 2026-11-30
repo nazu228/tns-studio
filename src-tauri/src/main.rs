@@ -79,6 +79,27 @@ fn open_folder(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let allowed = url == "https://github.com/nazu228/tns-studio/releases/latest"
+        || url.starts_with("https://github.com/nazu228/tns-studio/releases/tag/");
+    if !allowed {
+        return Err("Недопустимый адрес".to_string());
+    }
+
+    let mut command = std::process::Command::new("cmd");
+    command.args(["/C", "start", "", url.as_str()]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Не удалось открыть ссылку: {error}"))
+}
+
+#[tauri::command]
 fn config_get(state: tauri::State<'_, AppState>) -> serde_json::Value {
     json!({
         "app_version": env!("CARGO_PKG_VERSION"),
@@ -608,6 +629,7 @@ fn main() {
             backup_db,
             open_file,
             open_folder,
+            open_url,
             config_get,
             detect_statement,
             process_statement,

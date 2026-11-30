@@ -68,6 +68,16 @@ export type ProcessProgress = {
   message: string;
 };
 
+export type UpdateInfo =
+  | { available: false }
+  | {
+      available: true;
+      version: string;
+      current_version: string;
+      body: string | null;
+      date: string | null;
+    };
+
 export type HistoryEntry = {
   id: number;
   period_month: string;
@@ -113,6 +123,10 @@ export const backupDb = () => invoke<string>("backup_db");
 export const openFile = (path: string) => invoke("open_file", { path });
 
 export const openFolder = (path: string) => invoke("open_folder", { path });
+
+export const openUrl = (url: string) => invoke("open_url", { url });
+
+export const updateCheck = () => invoke<UpdateInfo>("update_check");
 
 export const listenProcessProgress = (handler: (progress: ProcessProgress) => void): Promise<UnlistenFn> =>
   listen<ProcessProgress>("process-progress", (event) => handler(event.payload));
