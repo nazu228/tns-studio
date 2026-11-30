@@ -1,17 +1,11 @@
-import type { ReactNode } from "react";
+import { memo, useEffect, useRef, type CSSProperties } from "react";
 
-const copper = (alpha: number) => `rgba(165, 106, 53, ${alpha})`;
-const gold = (alpha: number) => `rgba(184, 145, 46, ${alpha})`;
-const silk = (alpha: number) => `rgba(91, 103, 121, ${alpha})`;
-const cyan = (alpha: number) => `rgba(6, 182, 212, ${alpha})`;
+export type HotBlocks = Record<string, boolean>;
+type Tone = "idle" | "busy" | "ok" | "warn" | "error";
 
 const mono = "JetBrains Mono Variable, Consolas, monospace";
 
-export type HotBlocks = Record<string, boolean>;
-
-type Tex = "sram" | "logic" | "grid" | "db" | "pll" | "coil" | "none";
-
-/** Детерминированный ГПСЧ (одинаковая картинка при каждом рендере) */
+/** Детерминированный ГПСЧ: одинаковая текстура при каждом рендере. */
 const lcg = (seed: number) => {
   let s = seed;
   return () => {
@@ -20,362 +14,602 @@ const lcg = (seed: number) => {
   };
 };
 
-/** Текстура функциональной зоны блока — как на снимках кристалла */
-function TexArea({ x, y, w, h, tex, seed = 7 }: { x: number; y: number; w: number; h: number; tex: Tex; seed?: number }) {
-  const els = [];
-  if (tex === "sram") {
-    for (let yy = y + 4; yy < y + h - 2; yy += 4) {
-      els.push(<line key={`s${yy}`} x1={x + 3} y1={yy} x2={x + w - 3} y2={yy} stroke={silk(0.3)} strokeWidth="0.7" />);
-    }
-    els.push(<line key="sense" x1={x + w - 12} y1={y + 3} x2={x + w - 12} y2={y + h - 3} stroke={copper(0.5)} strokeWidth="1.6" />);
-    els.push(<line key="word" x1={x + 14} y1={y + 3} x2={x + 14} y2={y + h - 3} stroke={copper(0.35)} strokeWidth="1.2" />);
-  }
-  if (tex === "logic") {
-    const rnd = lcg(seed);
-    for (let i = 0; i < 90; i++) {
-      const px = x + 3 + rnd() * (w - 9);
-      const py = y + 3 + rnd() * (h - 9);
-      const pw = 2 + rnd() * 6;
-      els.push(<rect key={`l${i}`} x={px} y={py} width={pw} height={pw * 0.72} fill={rnd() > 0.82 ? copper(0.3) : silk(0.24)} />);
-    }
-  }
-  if (tex === "grid") {
-    for (let c = 0; x + 6 + c * 17 < x + w - 10; c++) {
-      for (let r = 0; y + 6 + r * 13 < y + h - 10; r++) {
-        els.push(
-          <rect
-            key={`g${c}-${r}`}
-            x={x + 6 + c * 17}
-            y={y + 6 + r * 13}
-            width="12"
-            height="8"
-            fill="rgba(255,255,255,0.55)"
-            stroke={silk(0.26)}
-            strokeWidth="0.6"
-          />,
-        );
-      }
-    }
-  }
-  if (tex === "db") {
-    const rowH = (h - 12) / 4;
-    for (let r = 0; r < 4; r++) {
-      els.push(
-        <rect key={`d${r}`} x={x + 5} y={y + 5 + r * rowH} width={w - 10} height={rowH - 4} rx="5" fill="rgba(255,255,255,0.55)" stroke={silk(0.3)} strokeWidth="0.8" />,
-      );
-      els.push(<line key={`dl${r}`} x1={x + 12} y1={y + 5 + r * rowH + rowH / 2 - 2} x2={x + w - 30} y2={y + 5 + r * rowH + rowH / 2 - 2} stroke={silk(0.35)} strokeWidth="0.8" />);
-    }
-  }
-  if (tex === "pll") {
-    [9, 17, 25].forEach((rr, i) =>
-      els.push(<circle key={`p${i}`} cx={x + 34} cy={y + h / 2 + 6} r={rr} fill="none" stroke={copper(0.5)} strokeWidth="1" />),
-    );
-    els.push(<rect key="vco" x={x + w - 56} y={y + h / 2 - 6} width="30" height="14" rx="3" fill="rgba(255,255,255,0.7)" stroke={silk(0.5)} strokeWidth="0.9" />);
-  }
-  if (tex === "coil") {
-    let d = `M ${x + 10} ${y + h / 2}`;
-    for (let i = 0; i < 8; i++) d += ` c 8 -10 16 -10 24 0`;
-    els.push(<path key="coil" d={d} fill="none" stroke={copper(0.6)} strokeWidth="2.2" />);
-    els.push(<rect key="capw" x={x + w - 48} y={y + h / 2 - 11} width="30" height="22" rx="4" fill="rgba(255,255,255,0.75)" stroke={copper(0.6)} strokeWidth="1.1" />);
-    els.push(<line key="capp" x1={x + w - 48} y1={y + h / 2 - 11} x2={x + w - 48} y2={y + h / 2 + 11} stroke={copper(0.8)} strokeWidth="1.6" />);
-  }
-  return <g>{els}</g>;
-}
+const DIE_W = 760;
+const DIE_H = 500;
 
-type BlockProps = {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label: string;
-  sub: string;
-  tex: Tex;
-  hot: boolean;
-  seed?: number;
-  children?: ReactNode;
-};
+/* ------------------------------------------------------------------ */
+/*  Кремний: статичная топография + живые зоны поверх                 */
+/* ------------------------------------------------------------------ */
 
-/** Функциональный блок: силовые кольца, корпус, текстура зоны, шильдик */
-function Block({ id, x, y, w, h, label, sub, tex, hot, seed }: BlockProps) {
-  return (
-    <g className={`blk ${hot ? "hot" : ""}`}>
-      {/* кольца питания и земли */}
-      <rect className="blk-ring" x={x - 7} y={y - 7} width={w + 14} height={h + 14} rx="5" fill="none" stroke={copper(0.4)} strokeWidth="2.6" />
-      <rect x={x - 3.5} y={y - 3.5} width={w + 7} height={h + 7} rx="3" fill="none" stroke={silk(0.32)} strokeWidth="1" />
-      {[
-        { cx: x - 7, cy: y - 7 },
-        { cx: x + w + 7, cy: y - 7 },
-        { cx: x - 7, cy: y + h + 7 },
-        { cx: x + w + 7, cy: y + h + 7 },
-      ].map((p) => (
-        <circle key={`pad${p.cx}-${p.cy}`} cx={p.cx} cy={p.cy} r="3.4" fill="url(#goldPad)" />
-      ))}
-      {/* корпус */}
-      <rect x={x} y={y} width={w} height={h} rx="3" fill="rgba(255,255,255,0.58)" stroke={copper(0.65)} strokeWidth="1.3" />
-      {/* свечение при активности */}
-      <rect className="hot-fill" x={x} y={y} width={w} height={h} rx="3" fill="rgba(6,182,212,0.12)" />
-      {/* шильдик */}
-      <text x={x + 10} y={y + 15} fontFamily={mono} fontSize="10" letterSpacing="1.5" fill={copper(0.95)}>
-        {label}
-      </text>
-      <text x={x + 10} y={y + 28} fontFamily={mono} fontSize="7.5" letterSpacing="1" fill={silk(0.7)}>
-        {sub}
-      </text>
-      {/* функциональная зона */}
-      <TexArea x={x + 5} y={y + 34} w={w - 10} h={h - 40} tex={tex} seed={seed} />
-      <title>{id.toUpperCase()}</title>
-    </g>
-  );
-}
+const DieFloorplan = memo(function DieFloorplan() {
+  const rnd = lcg(37);
+  const logicBits = Array.from({ length: 130 }, () => ({
+    x: 30 + rnd() * 700,
+    y: 28 + rnd() * 440,
+    w: 2 + rnd() * 9,
+    h: 1.5 + rnd() * 5,
+    o: 0.05 + rnd() * 0.12,
+  }));
 
-/** SRAM-подобная зона ALU ядра с мерцанием ячеек (живой транзисторный шум) */
-function AluZone({ x, y, w, h, label, seed }: { x: number; y: number; w: number; h: number; label: string; seed: number }) {
-  const rnd = lcg(seed);
-  const flickers = Array.from({ length: 4 }, (_, i) => {
-    const px = x + 6 + rnd() * (w - 14);
-    const py = y + 4 + rnd() * (h - 8);
-    return <rect key={`f${i}`} className="flick" x={px} y={py} width="3.2" height="2.2" fill={cyan(0.85)} style={{ animationDelay: `${(seed + i * 31) % 29 / 10}s` }} />;
-  });
-  return (
-    <g>
-      <rect x={x} y={y} width={w} height={h} rx="2" fill="rgba(255,255,255,0.35)" stroke={silk(0.25)} strokeWidth="0.8" />
-      <TexArea x={x} y={y} w={w} h={h} tex="sram" seed={seed} />
-      {flickers}
-      <text x={x + 6} y={y + 11} fontFamily={mono} fontSize="7" letterSpacing="1" fill={copper(0.75)}>
-        {label}
-      </text>
-    </g>
-  );
-}
+  const alu = [
+    { y: 164, label: "ALU · ДЕНЬ" },
+    { y: 258, label: "ALU · НОЧЬ" },
+    { y: 352, label: "ALU · ОДН" },
+  ];
 
-/** Развязывающий конденсатор с объёмной тенью */
-const Cap = ({ x, y }: { x: number; y: number }) => (
-  <g>
-    <ellipse cx={x + 1.5} cy={y + 3} rx="7" ry="3" fill="rgba(70,90,125,0.25)" filter="url(#soft)" />
-    <circle cx={x} cy={y} r="6.5" fill="url(#capBody)" stroke={copper(0.75)} strokeWidth="1.1" />
-    <line x1={x - 4} y1={y - 2.6} x2={x - 4} y2={y + 2.6} stroke={silk(0.7)} strokeWidth="1.4" />
-    <line x1={x + 4} y1={y - 2.6} x2={x + 4} y2={y + 2.6} stroke={silk(0.7)} strokeWidth="1.4" />
-  </g>
-);
-
-/** Переходное отверстие: кольцо + отверстие */
-const Via = ({ x, y }: { x: number; y: number }) => (
-  <g>
-    <circle cx={x} cy={y} r="5" fill="rgba(255,255,255,0.6)" stroke={copper(0.7)} strokeWidth="1.2" />
-    <circle cx={x} cy={y} r="1.7" fill={copper(0.8)} />
-  </g>
-);
-
-/** Параллельная шина данных со 45°-входом */
-function Bus({ x1, y1, x2, y2, count, pitch = 9, hot }: { x1: number; y1: number; x2: number; y2: number; count: number; pitch?: number; hot?: boolean }) {
-  const midX = (x1 + x2) / 2;
-  return (
-    <g className={hot ? "bus-hot" : ""}>
-      {Array.from({ length: count }, (_, i) => {
-        const o = i * pitch - ((count - 1) * pitch) / 2;
-        return <path key={i} d={`M ${x1} ${y1 + o} H ${midX - 14} L ${midX} ${y2 + o} H ${x2}`} fill="none" stroke={copper(0.5 - i * 0.02)} strokeWidth="1.3" />;
-      })}
-    </g>
-  );
-}
-
-/** Die-shot кристалла TNS-CALC. Флорплан = архитектура приложения,
- *  блоки зажигаются от действий пользователя и хода расчёта. */
-export function Board({ hot, calculating }: { hot: HotBlocks; calculating: boolean }) {
-  const is = (id: string) => hot?.[id] === true;
   return (
     <>
-      <div className="substrate" />
-      <div className="board" aria-hidden="true">
-        <svg viewBox="0 0 1280 880" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
-              <feGaussianBlur stdDeviation="1.6" />
-            </filter>
-            <radialGradient id="goldPad" cx="0.38" cy="0.32">
-              <stop offset="0" stopColor="#f7e6ae" />
-              <stop offset="0.55" stopColor="#d9b45a" />
-              <stop offset="1" stopColor="#8a6a1e" />
-            </radialGradient>
-            <radialGradient id="capBody" cx="0.35" cy="0.3">
-              <stop offset="0" stopColor="#ffffff" />
-              <stop offset="0.6" stopColor="#dde5ee" />
-              <stop offset="1" stopColor="#b7c2d2" />
-            </radialGradient>
-            <linearGradient id="dieSheen" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#ffffff" stopOpacity="0.5" />
-              <stop offset="0.32" stopColor="#ffffff" stopOpacity="0" />
-              <stop offset="0.68" stopColor="#06b6d4" stopOpacity="0.05" />
-              <stop offset="1" stopColor="#b8912e" stopOpacity="0.06" />
-            </linearGradient>
-            <pattern id="grainDots" width="22" height="22" patternUnits="userSpaceOnUse">
-              <circle cx="4" cy="6" r="0.7" fill="#5b6779" opacity="0.14" />
-              <circle cx="15" cy="13" r="0.6" fill="#5b6779" opacity="0.1" />
-              <circle cx="9" cy="19" r="0.5" fill="#5b6779" opacity="0.12" />
-            </pattern>
-          </defs>
+      <defs>
+        <linearGradient id="dieBase" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#07151c" />
+          <stop offset="0.36" stopColor="#0c2630" />
+          <stop offset="0.68" stopColor="#151d31" />
+          <stop offset="1" stopColor="#261d15" />
+        </linearGradient>
+        <radialGradient id="dieIris" cx="0.28" cy="0.18" r="0.95">
+          <stop offset="0" stopColor="#67e8f9" stopOpacity="0.16" />
+          <stop offset="0.35" stopColor="#38bdf8" stopOpacity="0.05" />
+          <stop offset="0.7" stopColor="#a78bfa" stopOpacity="0.07" />
+          <stop offset="1" stopColor="#f5c96a" stopOpacity="0.1" />
+        </radialGradient>
+        <linearGradient id="dieEdge" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#f5d489" stopOpacity="0.9" />
+          <stop offset="0.5" stopColor="#b78a3c" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#f5d489" stopOpacity="0.9" />
+        </linearGradient>
+        <pattern id="dieSram" width="13" height="10" patternUnits="userSpaceOnUse">
+          <rect width="13" height="10" fill="#0a2029" />
+          <rect x="1" y="1" width="4.6" height="3.2" fill="#7dd3fc" opacity="0.17" />
+          <rect x="7" y="1" width="4.6" height="3.2" fill="#7dd3fc" opacity="0.1" />
+          <rect x="1" y="5.4" width="4.6" height="3.2" fill="#7dd3fc" opacity="0.08" />
+          <rect x="7" y="5.4" width="4.6" height="3.2" fill="#7dd3fc" opacity="0.14" />
+        </pattern>
+        <pattern id="dieLogic" width="9" height="7" patternUnits="userSpaceOnUse">
+          <rect width="9" height="7" fill="#0b222b" />
+          <rect x="1" y="1" width="3" height="1.6" fill="#a5f3fc" opacity="0.11" />
+          <rect x="5" y="3.4" width="3" height="2" fill="#a5f3fc" opacity="0.08" />
+          <rect x="1.5" y="4.4" width="2" height="1.3" fill="#f5c96a" opacity="0.07" />
+        </pattern>
+        <pattern id="dieGrid" width="16" height="16" patternUnits="userSpaceOnUse">
+          <path d="M 16 0 H 0 V 16" fill="none" stroke="#7dd3fc" strokeWidth="0.45" opacity="0.18" />
+        </pattern>
+        <pattern id="diePads" width="8" height="8" patternUnits="userSpaceOnUse">
+          <rect x="1" y="1" width="5" height="5" rx="1" fill="#d9b25e" opacity="0.22" />
+        </pattern>
+        <radialGradient id="zoneCyan" cx="0.5" cy="0.5" r="0.62">
+          <stop offset="0" stopColor="#67e8f9" stopOpacity="0.7" />
+          <stop offset="0.55" stopColor="#22d3ee" stopOpacity="0.28" />
+          <stop offset="1" stopColor="#22d3ee" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="zoneGreen" cx="0.5" cy="0.5" r="0.62">
+          <stop offset="0" stopColor="#6ee7b7" stopOpacity="0.7" />
+          <stop offset="0.55" stopColor="#34d399" stopOpacity="0.25" />
+          <stop offset="1" stopColor="#34d399" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="zoneGold" cx="0.5" cy="0.5" r="0.62">
+          <stop offset="0" stopColor="#fde68a" stopOpacity="0.7" />
+          <stop offset="0.55" stopColor="#f5c96a" stopOpacity="0.26" />
+          <stop offset="1" stopColor="#f5c96a" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="zoneRed" cx="0.5" cy="0.5" r="0.62">
+          <stop offset="0" stopColor="#fca5a5" stopOpacity="0.7" />
+          <stop offset="0.55" stopColor="#f87171" stopOpacity="0.25" />
+          <stop offset="1" stopColor="#f87171" stopOpacity="0" />
+        </radialGradient>
+      </defs>
 
-          {/* Подложка кристалла */}
-          <rect x="14" y="58" width="1252" height="768" rx="6" fill="rgba(255,255,255,0.22)" />
-          <rect x="14" y="58" width="1252" height="768" rx="6" fill="none" stroke={silk(0.45)} strokeWidth="1.2" strokeDasharray="10 6" />
-          <text x="24" y="80" fontFamily={mono} fontSize="9" letterSpacing="2" fill={silk(0.65)}>
-            TNS-CALC · DIE REV 0.2.2
-          </text>
+      {/* Кремний и иридесцентный отблеск */}
+      <rect width={DIE_W} height={DIE_H} fill="url(#dieBase)" />
+      <rect width={DIE_W} height={DIE_H} fill="url(#dieIris)" />
 
-          {/* Флорплан */}
-          <Block id="decoder" x={40} y={120} w={190} h={150} label="DECODER" sub="1C XLSX · PDFium" tex="logic" seed={11} hot={is("decoder")} />
-          <Block id="balance" x={640} y={120} w={190} h={180} label="BALANCE CHK" sub="ст. АВ · 0.000" tex="grid" seed={23} hot={is("balance")} />
-          <Block id="writer" x={920} y={120} w={210} h={160} label="WRITER" sub="Сводка · Ведомость ЭП" tex="grid" seed={31} hot={is("writer")} />
-          <Block id="history" x={920} y={350} w={210} h={150} label="HISTORY" sub="SQLite · бэкап" tex="db" seed={41} hot={is("history")} />
+      {/* Случайная «морфология» логики — только текстура */}
+      <g>
+        {logicBits.map((b, i) => (
+          <rect
+            key={`lb${i}`}
+            x={b.x}
+            y={b.y}
+            width={b.w}
+            height={b.h}
+            fill={i % 7 === 0 ? "#f5c96a" : "#a5f3fc"}
+            opacity={b.o}
+          />
+        ))}
+      </g>
 
-          {/* Ядро: три ALU с SRAM-массивами и мерцанием */}
-          <Block id="core" x={300} y={120} w={270} h={330} label="CALC CORE" sub="ДЕНЬ · НОЧЬ · ОДН" tex="none" hot={is("core") || calculating}>
-            <AluZone x={308} y={152} w={254} h={86} label="ALU ДЕНЬ" seed={5} />
-            <AluZone x={308} y={244} w={254} h={86} label="ALU НОЧЬ" seed={17} />
-            <AluZone x={308} y={336} w={254} h={86} label="ALU ОДН" seed={29} />
-          </Block>
+      {/* DECODER */}
+      <g>
+        <rect x="26" y="24" width="176" height="96" rx="2" fill="url(#dieLogic)" stroke="#67e8f9" strokeOpacity="0.22" />
+        <rect x="30" y="28" width="168" height="20" fill="#071820" opacity="0.65" />
+        <text x="34" y="41" fontFamily={mono} fontSize="10" letterSpacing="1.4" fill="#b8e4ef">
+          DECODER
+        </text>
+        <text x="34" y="55" fontFamily={mono} fontSize="5.4" letterSpacing="0.9" fill="#6f96a8">
+          1C · XLSX · PDFIUM
+        </text>
+        <g opacity="0.5">
+          {Array.from({ length: 6 }, (_, i) => (
+            <line key={`dl${i}`} x1="32" y1={64 + i * 8} x2="196" y2={64 + i * 8} stroke="#67e8f9" strokeWidth="0.7" opacity="0.5" />
+          ))}
+        </g>
+      </g>
 
-          {/* PLL: генератор тактов — пульсирует всегда */}
-          <Block id="pll" x={640} y={380} w={190} h={120} label="PLL" sub="X1 12MHz · clk" tex="pll" hot={is("pll") || calculating}>
-            <circle className="pll-ring" cx={674} cy={446} r="30" fill="none" stroke={cyan(0.7)} strokeWidth="1.4" />
-            <circle className="pll-ring" cx={674} cy={446} r="30" fill="none" stroke={cyan(0.5)} strokeWidth="1.1" style={{ animationDelay: "1.2s" }} />
-          </Block>
+      {/* PLL + LDO */}
+      <g>
+        <rect x="214" y="24" width="96" height="96" rx="2" fill="url(#dieGrid)" stroke="#67e8f9" strokeOpacity="0.25" />
+        <text x="222" y="40" fontFamily={mono} fontSize="9" letterSpacing="1.2" fill="#b8e4ef">
+          PLL
+        </text>
+        <text x="222" y="52" fontFamily={mono} fontSize="5.2" fill="#6f96a8">
+          X1 12 MHz
+        </text>
+        {[0, 1, 2].map((i) => (
+          <circle key={`pl${i}`} cx="262" cy="76" r={12 + i * 7} fill="none" stroke="#67e8f9" strokeWidth="0.9" opacity={0.35 - i * 0.08} />
+        ))}
+        <circle cx="262" cy="76" r="3" fill="#67e8f9" opacity="0.55" />
+      </g>
+      <g>
+        <rect x="322" y="24" width="96" height="96" rx="2" fill="#10251e" stroke="#f5c96a" strokeOpacity="0.26" />
+        <text x="330" y="40" fontFamily={mono} fontSize="9" letterSpacing="1.2" fill="#f3dca6">
+          LDO
+        </text>
+        <text x="330" y="52" fontFamily={mono} fontSize="5.2" fill="#8f815f">
+          5V · GND
+        </text>
+        <path d="M 334 74 H 406 M 334 88 H 406 M 334 102 H 406" stroke="#f5c96a" strokeWidth="1.6" opacity="0.35" />
+        <path d="M 334 74 V 102 M 356 74 V 102 M 378 74 V 102 M 400 74 V 102" stroke="#f5c96a" strokeWidth="0.8" opacity="0.25" />
+      </g>
 
-          <Block id="power" x={300} y={530} w={270} h={110} label="LDO 5V" sub="power · GND" tex="coil" hot={calculating} />
-
-          {/* Шины данных */}
-          <Bus x1={230} y1={190} x2={300} y2={190} count={6} hot={is("decoder")} />
-          <Bus x1={570} y1={165} x2={640} y2={165} count={5} hot={calculating} />
-          <Bus x1={830} y1={165} x2={920} y2={165} count={4} hot={is("balance") || is("writer")} />
-          {/* CORE → WRITER: обходной маршрут */}
-          <g className={calculating ? "bus-hot" : ""}>
-            <path d="M 570 350 H 610 L 640 320 H 880 L 920 290" fill="none" stroke={copper(0.5)} strokeWidth="1.3" />
-            <path d="M 570 362 H 616 L 646 332 H 886 L 920 302" fill="none" stroke={copper(0.45)} strokeWidth="1.3" />
-            <path d="M 570 374 H 622 L 652 344 H 892 L 920 314" fill="none" stroke={copper(0.4)} strokeWidth="1.3" />
-          </g>
-          {/* CORE → HISTORY */}
-          <g className={is("history") ? "bus-hot" : ""}>
-            <path d="M 400 450 V 600 H 880 L 920 500" fill="none" stroke={copper(0.45)} strokeWidth="1.3" />
-            <path d="M 412 450 V 612 H 892 L 920 512" fill="none" stroke={copper(0.4)} strokeWidth="1.3" />
-          </g>
-          {/* Такты: PLL → CORE (текут всегда) */}
-          {Array.from({ length: 3 }, (_, i) => (
-            <path
-              key={`clk${i}`}
-              className="bus-line"
-              d={`M 640 ${424 + i * 11} H 610 L 596 ${438 + i * 11} H 570`}
-              fill="none"
-              stroke={cyan(0.55)}
-              strokeWidth="1.2"
-              style={{ animationDelay: `${i * 0.4}s` }}
+      {/* BALANCE */}
+      <g>
+        <rect x="430" y="24" width="304" height="96" rx="2" fill="url(#dieLogic)" stroke="#67e8f9" strokeOpacity="0.22" />
+        <rect x="434" y="28" width="296" height="20" fill="#071820" opacity="0.65" />
+        <text x="438" y="41" fontFamily={mono} fontSize="10" letterSpacing="1.4" fill="#b8e4ef">
+          BALANCE CHK
+        </text>
+        <text x="438" y="55" fontFamily={mono} fontSize="5.4" letterSpacing="0.9" fill="#6f96a8">
+          СТ. АВ · 0.000
+        </text>
+        {Array.from({ length: 4 }, (_, r) =>
+          Array.from({ length: 12 }, (_, c) => (
+            <rect
+              key={`bg${r}-${c}`}
+              x={438 + c * 24}
+              y={64 + r * 12}
+              width="17"
+              height="7"
+              rx="1"
+              fill="#7dd3fc"
+              opacity={0.07 + ((r * 12 + c) % 5) * 0.025}
             />
-          ))}
-          {/* Питание: LDO → CORE и правая магистраль */}
-          <g className={calculating ? "bus-hot" : ""}>
-            <path d="M 430 530 V 450" fill="none" stroke={copper(0.6)} strokeWidth="2.8" />
-            <path d="M 448 530 V 458" fill="none" stroke={copper(0.55)} strokeWidth="2.6" />
-            <path d="M 462 530 V 466" fill="none" stroke={copper(0.5)} strokeWidth="2.4" />
-            <path d="M 570 570 H 1180" fill="none" stroke={copper(0.5)} strokeWidth="2.8" />
-            <path d="M 570 584 H 1180" fill="none" stroke={copper(0.45)} strokeWidth="2.6" />
+          )),
+        )}
+      </g>
+
+      {/* BUS FABRIC */}
+      <g>
+        <rect x="26" y="132" width="128" height="328" rx="2" fill="url(#dieGrid)" stroke="#67e8f9" strokeOpacity="0.18" />
+        <text
+          x="34"
+          y="300"
+          fontFamily={mono}
+          fontSize="8"
+          letterSpacing="1.4"
+          fill="#7ba3b4"
+          transform="rotate(-90 34 300)"
+        >
+          BUS FABRIC
+        </text>
+        {Array.from({ length: 9 }, (_, i) => (
+          <path
+            key={`bf${i}`}
+            d={`M 44 ${150 + i * 34} H 140 V ${168 + i * 34}`}
+            fill="none"
+            stroke="#f5c96a"
+            strokeWidth="1"
+            opacity="0.22"
+          />
+        ))}
+      </g>
+
+      {/* CORE и три ALU */}
+      <g>
+        <rect x="168" y="132" width="330" height="328" rx="2" fill="#0a1e27" stroke="#67e8f9" strokeOpacity="0.35" />
+        <text x="176" y="146" fontFamily={mono} fontSize="8" letterSpacing="1.4" fill="#9fd8e6">
+          CALC CORE
+        </text>
+        <text x="490" y="146" textAnchor="end" fontFamily={mono} fontSize="5" fill="#6f96a8">
+          3× ALU
+        </text>
+        {alu.map((zone, z) => (
+          <g key={zone.label}>
+            <rect x="180" y={zone.y} width="306" height="76" rx="1.5" fill="url(#dieSram)" stroke="#67e8f9" strokeOpacity="0.18" />
+            <rect x="184" y={zone.y + 4} width="298" height="14" fill="#071820" opacity="0.55" />
+            <text x="190" y={zone.y + 14} fontFamily={mono} fontSize="6.4" letterSpacing="1.1" fill="#9fd8e6">
+              {zone.label}
+            </text>
+            <line x1="292" y1={zone.y + 4} x2="292" y2={zone.y + 18} stroke="#67e8f9" strokeWidth="1.4" opacity="0.35" />
+            <line x1="452" y1={zone.y + 4} x2="452" y2={zone.y + 18} stroke="#f5c96a" strokeWidth="1.2" opacity="0.35" />
+            <text x="478" y={zone.y + 14} textAnchor="end" fontFamily={mono} fontSize="4.4" fill="#5f8496">
+              SRAM {z + 1}
+            </text>
           </g>
+        ))}
+        <path d="M 180 448 H 486 M 180 456 H 486" stroke="#f5c96a" strokeWidth="1.6" opacity="0.28" />
+        <text x="486" y="472" textAnchor="end" fontFamily={mono} fontSize="5" fill="#7c9eac">
+          DOM BUS · GOROD BUS
+        </text>
+      </g>
 
-          {/* Конденсаторы у выводов питания */}
-          <Cap x={288} y={108} />
-          <Cap x={548} y={108} />
-          <Cap x={582} y={450} />
-          <Cap x={908} y={108} />
-          <Cap x={908} y={338} />
-          <Cap x={1154} y={338} />
+      {/* WRITER */}
+      <g>
+        <rect x="510" y="132" width="224" height="120" rx="2" fill="url(#dieLogic)" stroke="#67e8f9" strokeOpacity="0.22" />
+        <rect x="514" y="136" width="216" height="20" fill="#071820" opacity="0.6" />
+        <text x="518" y="149" fontFamily={mono} fontSize="9" letterSpacing="1.2" fill="#b8e4ef">
+          WRITER
+        </text>
+        <text x="518" y="161" fontFamily={mono} fontSize="5" letterSpacing="0.8" fill="#6f96a8">
+          СВОДКА · ВЕДОМОСТЬ ЭП
+        </text>
+        {Array.from({ length: 3 }, (_, r) => (
+          <g key={`wr${r}`}>
+            <rect x="518" y={172 + r * 24} width="72" height="16" rx="1" fill="#7dd3fc" opacity="0.07" />
+            <rect x="596" y={172 + r * 24} width="126" height="16" rx="1" fill="#f5c96a" opacity="0.06" />
+          </g>
+        ))}
+        <path d="M 646 166 V 252" stroke="#67e8f9" strokeWidth="2.4" opacity="0.28" />
+      </g>
 
-          {/* Переходные отверстия */}
-          <Via x={610} y={320} />
-          <Via x={880} y={320} />
-          <Via x={400} y={600} />
-          <Via x={880} y={600} />
-          <Via x={920} y={290} />
-          <Via x={430} y={458} />
-
-          {/* Земляные полигоны */}
-          {[
-            { x: 40, y: 640 },
-            { x: 640, y: 640 },
-          ].map((z) => (
-            <g key={`gnd${z.x}`}>
-              <rect x={z.x} y={z.y} width={220} height={150} fill="none" stroke={silk(0.28)} strokeWidth="0.9" strokeDasharray="4 3" />
-              {Array.from({ length: 34 }, (_, i) => (
-                <line
-                  key={`gh${i}`}
-                  x1={z.x + Math.max(0, i * 9 - 150)}
-                  y1={z.y + Math.min(150, Math.max(0, 150 - i * 9))}
-                  x2={z.x + Math.min(220, i * 9)}
-                  y2={z.y + Math.max(0, Math.min(150, i * 9))}
-                  stroke={silk(0.13)}
-                  strokeWidth="0.8"
-                />
-              ))}
-            </g>
+      {/* HISTORY */}
+      <g>
+        <rect x="510" y="262" width="224" height="100" rx="2" fill="url(#dieSram)" stroke="#67e8f9" strokeOpacity="0.22" />
+        <rect x="514" y="266" width="216" height="20" fill="#071820" opacity="0.6" />
+        <text x="518" y="279" fontFamily={mono} fontSize="9" letterSpacing="1.2" fill="#b8e4ef">
+          HISTORY
+        </text>
+        <text x="518" y="291" fontFamily={mono} fontSize="5" letterSpacing="0.8" fill="#6f96a8">
+          SQLITE · БЭКАП
+        </text>
+        <g opacity="0.42">
+          {Array.from({ length: 3 }, (_, i) => (
+            <line key={`hs${i}`} x1="518" y1={304 + i * 18} x2="726" y2={304 + i * 18} stroke="#7dd3fc" strokeWidth="0.7" />
           ))}
+        </g>
+        <rect x="518" y="346" width="208" height="7" rx="1" fill="#34d399" opacity="0.18" />
+      </g>
 
-          {/* IO-кольцо: золотые площадки по краям кристалла */}
-          {Array.from({ length: 7 }, (_, i) => 130 + i * 22).map((y) => (
-            <g key={`iol${y}`}>
-              <circle cx={27} cy={y} r="5" fill="url(#goldPad)" stroke={copper(0.6)} strokeWidth="0.8" />
-              <path d={`M 32 ${y} H 40`} fill="none" stroke={copper(0.55)} strokeWidth="1.2" />
-            </g>
-          ))}
-          <text x="40" y="300" fontFamily={mono} fontSize="7.5" letterSpacing="1.5" fill={silk(0.6)}>
-            1C IN
-          </text>
-          {[...Array.from({ length: 7 }, (_, i) => 130 + i * 22), ...Array.from({ length: 5 }, (_, i) => 370 + i * 22)].map((y) => (
-            <g key={`ior${y}`}>
-              <circle cx={1253} cy={y} r="5" fill={y > 300 ? cyan(0.3) : "url(#goldPad)"} stroke={y > 300 ? cyan(0.6) : copper(0.6)} strokeWidth="0.8" />
-              <path d={`M 1130 ${y} H 1248`} fill="none" stroke={copper(0.45)} strokeWidth="1.2" />
-            </g>
-          ))}
-          <text x="1260" y="300" textAnchor="end" fontFamily={mono} fontSize="7.5" letterSpacing="1.5" fill={silk(0.6)}>
-            XLSX OUT · SQLITE
-          </text>
+      {/* PHY / IO */}
+      <g>
+        <rect x="510" y="372" width="224" height="88" rx="2" fill="url(#diePads)" stroke="#f5c96a" strokeOpacity="0.18" />
+        <text x="518" y="386" fontFamily={mono} fontSize="7" letterSpacing="1.1" fill="#c9b27b">
+          PHY · IO
+        </text>
+        {Array.from({ length: 3 }, (_, r) =>
+          Array.from({ length: 9 }, (_, c) => (
+            <rect key={`pp${r}-${c}`} x={518 + c * 23} y={396 + r * 20} width="16" height="7" rx="1" fill="#d9b25e" opacity="0.16" />
+          )),
+        )}
+      </g>
 
-          {/* Крайний разъём */}
-          {Array.from({ length: 25 }, (_, i) => 440 + i * 16).map((x) => (
-            <rect key={`fin${x}`} x={x} y="838" width="8" height="42" rx="1" fill="url(#goldPad)" opacity="0.55" />
-          ))}
-          <text x="410" y="830" textAnchor="end" fontFamily={mono} fontSize="8" letterSpacing="2" fill={silk(0.6)}>
-            IO · AC IN
-          </text>
+      {/* IO-площадки по краям кристалла */}
+      <g>
+        {Array.from({ length: 26 }, (_, i) => (
+          <g key={`ioT${i}`}>
+            <rect x={34 + i * 27} y="6" width="12" height="4" rx="0.7" fill="#d9b25e" opacity="0.55" />
+            <rect x={34 + i * 27} y={DIE_H - 10} width="12" height="4" rx="0.7" fill="#d9b25e" opacity="0.55" />
+          </g>
+        ))}
+        {Array.from({ length: 16 }, (_, i) => (
+          <g key={`ioS${i}`}>
+            <rect x="6" y={24 + i * 29} width="4" height="12" rx="0.7" fill="#d9b25e" opacity="0.5" />
+            <rect x={DIE_W - 10} y={24 + i * 29} width="4" height="12" rx="0.7" fill="#d9b25e" opacity="0.5" />
+          </g>
+        ))}
+      </g>
 
-          {/* Реперные точки */}
-          {[
-            { x: 34, y: 34 },
-            { x: 1246, y: 34 },
-            { x: 34, y: 846 },
-            { x: 1246, y: 846 },
-          ].map((f) => (
-            <g key={`fid${f.x}-${f.y}`}>
-              <circle cx={f.x} cy={f.y} r="9" fill="none" stroke={silk(0.45)} strokeWidth="1" />
-              <circle cx={f.x} cy={f.y} r="3.4" fill={copper(0.5)} />
-              <line x1={f.x - 13} y1={f.y} x2={f.x - 9} y2={f.y} stroke={silk(0.45)} strokeWidth="1" />
-              <line x1={f.x + 9} y1={f.y} x2={f.x + 13} y2={f.y} stroke={silk(0.45)} strokeWidth="1" />
-              <line x1={f.x} y1={f.y - 13} x2={f.x} y2={f.y - 9} stroke={silk(0.45)} strokeWidth="1" />
-              <line x1={f.x} y1={f.y + 9} x2={f.x} y2={f.y + 13} stroke={silk(0.45)} strokeWidth="1" />
-            </g>
-          ))}
+      {/* Силовые шины и статичная медь */}
+      <g fill="none" strokeLinecap="round">
+        <path d="M 202 72 H 250 V 132" stroke="#f5c96a" strokeWidth="5" opacity="0.28" />
+        <path d="M 262 120 V 132" stroke="#67e8f9" strokeWidth="4" opacity="0.25" />
+        <path d="M 370 120 V 132" stroke="#f5c96a" strokeWidth="6" opacity="0.28" />
+        <path d="M 498 200 H 510" stroke="#f5c96a" strokeWidth="6" opacity="0.3" />
+        <path d="M 622 120 V 132" stroke="#f5c96a" strokeWidth="6" opacity="0.28" />
+        <path d="M 333 460 V 478 H 500 L 510 462" stroke="#f5c96a" strokeWidth="4" opacity="0.22" />
+        <path d="M 154 200 V 420" stroke="#f5c96a" strokeWidth="5" opacity="0.25" />
+        <path d="M 168 200 H 154 M 168 300 H 154 M 168 420 H 154" stroke="#f5c96a" strokeWidth="2" opacity="0.3" />
+        <path d="M 26 468 H 734" stroke="#d9b25e" strokeWidth="2" opacity="0.25" />
+      </g>
 
-          {/* Микрозерно кремния (векторный паттерн) + металлический блеск */}
-          <rect x="14" y="58" width="1252" height="768" fill="url(#grainDots)" />
-          <rect x="14" y="58" width="1252" height="768" rx="6" fill="url(#dieSheen)" />
-
-          {/* Лазерная гравировка серийника */}
-          <text x="1254" y="816" textAnchor="end" fontFamily={mono} fontSize="7.5" letterSpacing="1.5" fill={silk(0.5)}>
-            S/N 23110603789 · 23110604327
-          </text>
-          <text x="16" y="700" fontFamily={mono} fontSize="8" letterSpacing="2" fill={silk(0.55)}>
-            DOM BUS · GOROD BUS
-          </text>
-        </svg>
-      </div>
-      <div className="vignette" />
+      {/* Печатная плата кристалла: рамка и серийник */}
+      <rect x="4" y="4" width={DIE_W - 8} height={DIE_H - 8} rx="3" fill="none" stroke="url(#dieEdge)" strokeWidth="1.6" opacity="0.85" />
+      <rect x="9" y="9" width={DIE_W - 18} height={DIE_H - 18} rx="2" fill="none" stroke="#67e8f9" strokeWidth="0.6" opacity="0.2" />
+      <text x={DIE_W - 14} y={DIE_H - 16} textAnchor="end" fontFamily={mono} fontSize="4.6" letterSpacing="1.1" fill="#7c9eac">
+        TNS-CALC · REV 0.2.2 · 231106
+      </text>
     </>
   );
+});
+
+/* ------------------------------------------------------------------ */
+/*  Подложка пакета: золотые трассы, площадки, SMD                    */
+/* ------------------------------------------------------------------ */
+
+const SubstrateTraces = memo(function SubstrateTraces() {
+  const traces: string[] = [];
+  const pads: { x: number; y: number }[] = [];
+
+  for (let i = 0; i < 22; i++) {
+    const x = 150 + i * 31;
+    const bend = 208 + (i % 4) * 13;
+    const dx = i % 2 === 0 ? 12 : -12;
+    traces.push(`M ${x} 266 V ${bend} L ${x + dx} ${bend - 12} V 72`);
+    pads.push({ x: x + dx, y: 68 });
+  }
+  for (let i = 0; i < 22; i++) {
+    const x = 150 + i * 31;
+    const bend = 756 + (i % 3) * 11;
+    const dx = i % 2 === 0 ? -11 : 11;
+    traces.push(`M ${x} 734 V ${bend} L ${x + dx} ${bend + 11} V 930`);
+    pads.push({ x: x + dx, y: 934 });
+  }
+  for (let i = 0; i < 15; i++) {
+    const y = 292 + i * 30;
+    const bend = 96 + (i % 4) * 9;
+    const dy = i % 2 === 0 ? 9 : -9;
+    traces.push(`M 138 ${y} H ${bend} L ${bend - 10} ${y + dy} H 32`);
+    pads.push({ x: 28, y: y + dy });
+  }
+  for (let i = 0; i < 15; i++) {
+    const y = 292 + i * 30;
+    const bend = 904 - (i % 4) * 9;
+    const dy = i % 2 === 0 ? -9 : 9;
+    traces.push(`M 862 ${y} H ${bend} L ${bend + 10} ${y + dy} H 970`);
+    pads.push({ x: 974, y: y + dy });
+  }
+
+  return (
+    <svg className="substrate-traces" viewBox="0 0 1000 1000" aria-hidden="true">
+      <g fill="none" stroke="#a97c37" strokeWidth="1.15" strokeLinecap="round" opacity="0.42">
+        {traces.map((d, i) => (
+          <path key={`st${i}`} d={d} />
+        ))}
+      </g>
+      <g fill="#b58a45">
+        {pads.map((p, i) => (
+          <rect key={`sp${i}`} x={p.x - 3} y={p.y - 3} width="6" height="6" rx="1" opacity="0.6" />
+        ))}
+      </g>
+      <g fill="none" stroke="#a97c37" strokeWidth="4.2" opacity="0.28" strokeLinecap="round">
+        <path d="M 120 250 H 60 V 120 H 20" />
+        <path d="M 880 250 H 940 V 120 H 980" />
+        <path d="M 120 750 H 60 V 880 H 20" />
+        <path d="M 880 750 H 940 V 880 H 980" />
+      </g>
+      <g fill="none" stroke="#8a6a2f" strokeWidth="0.8" opacity="0.32">
+        {Array.from({ length: 9 }, (_, i) => (
+          <circle key={`sv${i}`} cx={54 + (i % 3) * 18} cy={110 + Math.floor(i / 3) * 18} r="4" />
+        ))}
+        {Array.from({ length: 9 }, (_, i) => (
+          <circle key={`sv2${i}`} cx={888 + (i % 3) * 18} cy={850 + Math.floor(i / 3) * 18} r="4" />
+        ))}
+      </g>
+      <text x="24" y="958" fontFamily={mono} fontSize="9" letterSpacing="2.2" fill="#8a6a2f" opacity="0.55">
+        TNS ENERGY · 231106
+      </text>
+      <text x="976" y="958" textAnchor="end" fontFamily={mono} fontSize="8" letterSpacing="1.6" fill="#8a6a2f" opacity="0.45">
+        S/N 03789 · 04327
+      </text>
+    </svg>
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/*  Сцена                                                              */
+/* ------------------------------------------------------------------ */
+
+const SMD = [
+  { x: 14, y: 27, r: 0 },
+  { x: 25, y: 27, r: 0 },
+  { x: 36, y: 27, r: 0 },
+  { x: 64, y: 27, r: 0 },
+  { x: 75, y: 27, r: 0 },
+  { x: 86, y: 27, r: 0 },
+  { x: 13, y: 41, r: 90 },
+  { x: 13, y: 55, r: 90 },
+  { x: 87, y: 41, r: 90 },
+  { x: 87, y: 55, r: 90 },
+  { x: 22, y: 78, r: 0 },
+  { x: 33, y: 78, r: 0 },
+  { x: 67, y: 78, r: 0 },
+  { x: 78, y: 78, r: 0 },
+];
+
+export function Board({
+  hot,
+  calculating,
+  progress,
+  tone,
+}: {
+  hot: HotBlocks;
+  calculating: boolean;
+  progress: number;
+  tone: Tone;
+}) {
+  const sceneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = sceneRef.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let raf = 0;
+
+    const tick = () => {
+      currentX += (targetX - currentX) * 0.07;
+      currentY += (targetY - currentY) * 0.07;
+      el.style.setProperty("--rz", `${currentX * 1.5}deg`);
+      el.style.setProperty("--rx", `${currentY * 1.5}deg`);
+      if (Math.abs(targetX - currentX) > 0.001 || Math.abs(targetY - currentY) > 0.001) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        raf = 0;
+      }
+    };
+
+    const move = (event: PointerEvent) => {
+      targetX = (event.clientX / window.innerWidth - 0.5) * 2;
+      targetY = (event.clientY / window.innerHeight - 0.5) * 2;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const reset = () => {
+      targetX = 0;
+      targetY = 0;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("pointerleave", reset);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerleave", reset);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  const on = (id: string) => (hot?.[id] ? " on" : "");
+  const core = isHot(hot, "core") || calculating ? " on busy" : "";
+  const pll = isHot(hot, "pll") || calculating ? " on" : "";
+  const power = calculating ? " on" : "";
+
+  return (
+    <div className={`bg tone-${tone}`} aria-hidden="true">
+      <div className="bg-wash bg-wash-cyan" />
+      <div className="bg-wash bg-wash-gold" />
+      <div className="bg-grid" />
+
+      <div className="chip-scene" ref={sceneRef}>
+        <div className="chip-tilt">
+          <div className="chip-cast" />
+
+          <div className="socket">
+            <span className="socket-rail top" />
+            <span className="socket-rail bottom" />
+            <span className="socket-screw tl" />
+            <span className="socket-screw tr" />
+            <span className="socket-screw bl" />
+            <span className="socket-screw br" />
+          </div>
+
+          <div className="chip-stack">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={`slab${i}`} className="chip-slab" style={{ "--z": `${-i * 5}px` } as CSSProperties} />
+            ))}
+
+            <div className="chip-substrate">
+              <SubstrateTraces />
+
+              <div className="smd-layer">
+                {SMD.map((s, i) => (
+                  <span
+                    key={`smd${i}`}
+                    className="smd"
+                    style={{ left: `${s.x}%`, top: `${s.y}%`, transform: `translate(-50%,-50%) rotate(${s.r}deg)` }}
+                  />
+                ))}
+              </div>
+
+              <div className={`chip-die ${calculating ? "is-busy" : ""}`}>
+                <svg className="die-svg" viewBox={`0 0 ${DIE_W} ${DIE_H}`}>
+                  <DieFloorplan />
+
+                  {/* Живые зоны */}
+                  <g>
+                    <rect className={`die-zone zone-decoder${on("decoder")}`} x="26" y="24" width="176" height="96" fill="url(#zoneCyan)" />
+                    <rect className={`die-zone zone-pll${pll}`} x="214" y="24" width="96" height="96" fill="url(#zoneCyan)" />
+                    <rect className={`die-zone zone-power${power}`} x="322" y="24" width="96" height="96" fill="url(#zoneGold)" />
+                    <rect className={`die-zone zone-balance${on("balance")}`} x="430" y="24" width="304" height="96" fill="url(#zoneGold)" />
+                    <rect className={`die-zone zone-core${core}`} x="168" y="132" width="330" height="328" fill="url(#zoneCyan)" />
+                    <rect className={`die-zone zone-writer${on("writer")}`} x="510" y="132" width="224" height="120" fill="url(#zoneGreen)" />
+                    <rect className={`die-zone zone-history${on("history")}`} x="510" y="262" width="224" height="100" fill="url(#zoneGreen)" />
+                  </g>
+
+                  {/* Текущие шины */}
+                  <g className={`die-buses ${calculating ? "busy" : ""}`}>
+                    <path className="die-bus" d="M 202 72 H 250 V 132" style={{ animationDelay: "0s" }} />
+                    <path className="die-bus" d="M 262 120 V 132" style={{ animationDelay: "-0.9s" }} />
+                    <path className="die-bus" d="M 370 120 V 132" style={{ animationDelay: "-0.4s" }} />
+                    <path className="die-bus" d="M 498 200 H 510" style={{ animationDelay: "-1.3s" }} />
+                    <path className="die-bus" d="M 498 300 H 510" style={{ animationDelay: "-0.7s" }} />
+                    <path className="die-bus" d="M 622 120 V 132" style={{ animationDelay: "-0.6s" }} />
+                    <path className="die-bus" d="M 333 460 V 478 H 500 L 510 462" style={{ animationDelay: "-1.1s" }} />
+                  </g>
+
+                  {/* Кольцо прогресса по герметизирующей рамке */}
+                  <rect
+                    className="die-progress"
+                    x="4"
+                    y="4"
+                    width={DIE_W - 8}
+                    height={DIE_H - 8}
+                    rx="3"
+                    fill="none"
+                    stroke="#67e8f9"
+                    strokeWidth="2.4"
+                    pathLength="100"
+                    strokeDasharray={`${Math.max(0, Math.min(100, progress))} 100`}
+                    opacity={progress > 0 ? 1 : 0}
+                  />
+                  <rect
+                    className="die-progress-glow"
+                    x="4"
+                    y="4"
+                    width={DIE_W - 8}
+                    height={DIE_H - 8}
+                    rx="3"
+                    fill="none"
+                    stroke="#22d3ee"
+                    strokeWidth="7"
+                    pathLength="100"
+                    strokeDasharray={`${Math.max(0, Math.min(100, progress))} 100`}
+                    opacity={progress > 0 ? 0.2 : 0}
+                  />
+
+                  {/* Сканирующая линия во время расчёта */}
+                  <g className={`die-scan ${calculating ? "on" : ""}`}>
+                    <rect className="die-scan-line" x="4" y="4" width={DIE_W - 8} height="1.6" fill="#67e8f9" />
+                  </g>
+
+                  {/* Тоновая подсветка результата */}
+                  <rect
+                    className="die-wash"
+                    x="4"
+                    y="4"
+                    width={DIE_W - 8}
+                    height={DIE_H - 8}
+                    rx="3"
+                    fill={tone === "error" ? "#f87171" : tone === "ok" ? "#34d399" : tone === "warn" ? "#f5c96a" : "#67e8f9"}
+                  />
+                </svg>
+                <span className="die-glare" />
+              </div>
+
+              <span className="chip-marking">TNS-CALC</span>
+              <span className="chip-marking sub">REV 0.2.2 · 3 nm</span>
+            </div>
+          </div>
+
+          <div className="chip-glass" />
+        </div>
+      </div>
+
+      <div className="bg-sheen" />
+      <div className="bg-vignette" />
+      <div className="bg-grain" />
+    </div>
+  );
 }
+
+const isHot = (hot: HotBlocks, id: string) => hot?.[id] === true;

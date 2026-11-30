@@ -18,14 +18,8 @@
         "minWidth": 1060,
         "minHeight": 720,
         "resizable": true,
-        "transparent": true,
         "decorations": false,
-        "shadow": false,
-        "noRedirectionBitmap": true,
-        "windowEffects": {
-          "effects": ["acrylic"],
-          "color": [235, 239, 244, 160]
-        }
+        "shadow": true
       }
     ],
     "security": {

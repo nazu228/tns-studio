@@ -28,13 +28,13 @@ export function Titlebar({ tone, label }: { tone: LedTone; label: string }) {
       <div className="titlebar-spacer" data-tauri-drag-region />
       {inTauri && (
         <div className="win-controls">
-          <button className="win-btn" title="Свернуть" onClick={() => getCurrentWindow().minimize()}>
+          <button className="win-btn" title="Свернуть" aria-label="Свернуть окно" onClick={() => getCurrentWindow().minimize()}>
             <Minus size={15} />
           </button>
-          <button className="win-btn" title="Развернуть" onClick={() => getCurrentWindow().toggleMaximize()}>
+          <button className="win-btn" title="Развернуть" aria-label="Развернуть окно" onClick={() => getCurrentWindow().toggleMaximize()}>
             <Square size={12} />
           </button>
-          <button className="win-btn close" title="Закрыть" onClick={() => getCurrentWindow().close()}>
+          <button className="win-btn close" title="Закрыть" aria-label="Закрыть окно" onClick={() => getCurrentWindow().close()}>
             <X size={16} />
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   backupDb,
   cancelStatement,
@@ -26,13 +26,18 @@ import {
   DatabaseBackup,
   FileSpreadsheet,
   FileText,
+  FolderInput,
   FolderOpen,
+  Gauge,
   History,
   Home,
   Info,
   LoaderCircle,
+  Moon,
   ScanSearch,
   ShieldCheck,
+  Sigma,
+  Sun,
   TriangleAlert,
   X,
   XCircle,
@@ -151,16 +156,41 @@ const planCalculation = (detected: DetectResult, currentMode: Mode): Calculation
   return { files, outputDir: detected.path, warning };
 };
 
-function MetricCard({ label, value, tone }: { label: string; value: string; tone: string }) {
+function MetricCard({
+  label,
+  value,
+  tone,
+  icon,
+}: {
+  label: string;
+  value: string;
+  tone: string;
+  icon: ReactNode;
+}) {
   return (
-    <div className="metric">
-      <div className="metric-label">{label}</div>
-      <div className={`metric-value ${tone}`}>{value}</div>
+    <div className={`metric tone-${tone}`}>
+      <div className="metric-head">
+        <span className="metric-label">{label}</span>
+        <span className="metric-icon">{icon}</span>
+      </div>
+      <div className="metric-value">{value}</div>
     </div>
   );
 }
 
 function ResultsTable({ rows }: { rows: ProcessResult["preview_rows"] }) {
+  if (rows.length === 0) {
+    return (
+      <div className="results-empty">
+        <Cpu className="icon" />
+        <div>
+          <strong>Результатов пока нет</strong>
+          <span>Выберите источник и запустите расчёт — строки ведомости появятся здесь.</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="table-wrap">
       <table>
@@ -178,27 +208,19 @@ function ResultsTable({ rows }: { rows: ProcessResult["preview_rows"] }) {
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 ? (
-            <tr>
-              <td className="table-empty" colSpan={9}>
-                Нет данных — выполните расчёт.
-              </td>
+          {rows.map((row) => (
+            <tr key={row.num}>
+              <td className="num">{row.num}</td>
+              <td>{row.name}</td>
+              <td className="num">{fmt(row.day)}</td>
+              <td className="num">{fmt(row.night)}</td>
+              <td className="num">{fmt(row.odn)}</td>
+              <td className="num strong">{fmt(row.total)}</td>
+              <td className="num">{fmt(row.control)}</td>
+              <td className={`num ${row.diff === 0 ? "ok" : "bad"}`}>{fmt(row.diff)}</td>
+              <td className="num">{`${row.meters_active} раб. / ${row.meters_res} рез.`}</td>
             </tr>
-          ) : (
-            rows.map((row) => (
-              <tr key={row.num}>
-                <td className="num">{row.num}</td>
-                <td>{row.name}</td>
-                <td className="num">{fmt(row.day)}</td>
-                <td className="num">{fmt(row.night)}</td>
-                <td className="num">{fmt(row.odn)}</td>
-                <td className="num strong">{fmt(row.total)}</td>
-                <td className="num">{fmt(row.control)}</td>
-                <td className={`num ${row.diff === 0 ? "ok" : "bad"}`}>{fmt(row.diff)}</td>
-                <td className="num">{`${row.meters_active} раб. / ${row.meters_res} рез.`}</td>
-              </tr>
-            ))
-          )}
+          ))}
         </tbody>
       </table>
     </div>
@@ -222,38 +244,51 @@ function Pipeline({
 }) {
   const coreLed = calculating ? "busy" : hasResults ? "ok" : "";
   return (
-    <section className="pipeline glass">
-      <div className={`pipeline-node ${sourceReady ? "active" : ""}`}>
+    <section className="pipeline" aria-label="Этапы обработки">
+      <div className={`stage-node source ${sourceReady ? "active" : ""}`}>
+        <span className="node-orb">
+          <FolderInput className="icon" />
+        </span>
+        <span className="node-copy">
+          <span className="node-title">Источник</span>
+          <span className="node-sub">.xlsx / .pdf</span>
+        </span>
         <span className={`led ${sourceReady ? (sourceWarn ? "warn" : "ok") : ""}`} />
-        <div className="node-text">
-          <div className="node-title">Источник</div>
-          <div className="node-sub">.xlsx / .pdf</div>
-        </div>
       </div>
-      <div className={`pipeline-link ${sourceReady ? "lit" : ""}`} />
-      <div className={`pipeline-node ${calculating || hasResults ? "active" : ""}`}>
+      <span className={`stage-link ${sourceReady ? "lit" : ""}`}>
+        <i />
+      </span>
+      <div className={`stage-node core ${calculating || hasResults ? "active" : ""}`}>
+        <span className="node-orb">
+          <Cpu className="icon" />
+        </span>
+        <span className="node-copy">
+          <span className="node-title">Ядро расчёта</span>
+          <span className="node-sub">День · Ночь · ОДН</span>
+        </span>
         <span className={`led ${coreLed}`} />
-        <div className="node-text">
-          <div className="node-title">Ядро расчёта</div>
-          <div className="node-sub">День · Ночь · ОДН</div>
-        </div>
       </div>
-      <div className={`pipeline-link ${calculating || hasResults ? "lit" : ""}`} />
-      <div className={`pipeline-node ${hasResults && !calculating ? "active" : ""}`}>
+      <span className={`stage-link ${calculating || hasResults ? "lit" : ""}`}>
+        <i />
+      </span>
+      <div className={`stage-node writer ${hasResults && !calculating ? "active" : ""}`}>
+        <span className="node-orb">
+          <FileSpreadsheet className="icon" />
+        </span>
+        <span className="node-copy">
+          <span className="node-title">Ведомость</span>
+          <span className="node-sub">2 листа · SQLite</span>
+        </span>
         <span className={`led ${calculating ? "busy" : hasResults ? "ok" : ""}`} />
-        <div className="node-text">
-          <div className="node-title">Ведомость</div>
-          <div className="node-sub">2 листа · SQLite</div>
-        </div>
       </div>
       <div className="pipeline-actions">
-        <button className="btn ghost" onClick={onHistory}>
+        <button className="btn ghost sm" onClick={onHistory}>
           <History className="icon" />
-          История
+          <span>История</span>
         </button>
-        <button className="btn ghost" onClick={onHelp}>
+        <button className="btn ghost sm" onClick={onHelp}>
           <BookOpen className="icon" />
-          Справка
+          <span>Справка</span>
         </button>
       </div>
     </section>
@@ -513,233 +548,360 @@ export default function App() {
 
   return (
     <div className="app">
-      <Board hot={hotBlocks} calculating={calculating} />
+      <Board hot={hotBlocks} calculating={calculating} progress={progress.percent} tone={statusTone} />
       <Titlebar
         tone={statusTone}
-        label={calculating ? "РАСЧЁТ" : statusTone === "error" ? "ОШИБКА" : "СИСТЕМА"}
+        label={
+          calculating
+            ? "СИСТЕМА · РАСЧЁТ"
+            : statusTone === "busy"
+              ? "СИСТЕМА · ПРОВЕРКА"
+              : statusTone === "error"
+                ? "СИСТЕМА · ОШИБКА"
+                : statusTone === "warn"
+                  ? "СИСТЕМА · ВНИМАНИЕ"
+                  : "СИСТЕМА · ГОТОВА"
+        }
       />
 
-      <main className="content">
-        <Pipeline
-          sourceReady={detect !== null}
-          sourceWarn={hint.warn}
-          calculating={calculating}
-          hasResults={hasResults}
-          onHistory={() => {
-            blip("history");
-            void openHistory();
-          }}
-          onHelp={() => {
-            blip("decoder");
-            setHelpOpen(true);
-          }}
-        />
-
-        <section className="settings glass">
-          <div className="section-head">
-            <div className="section-title">Пульт управления</div>
-            <div className="head-note">
-              COM-01 · режим: {mode === "both" ? "пакетный" : mode === "dom" ? "дом" : "город"}
-            </div>
-          </div>
-
-          <div className="mode-row">
-            <span className="label">
-              <Cpu size={13} />
-              Режим расчёта
-            </span>
-            <div className="mode-seg">
-              <label>
-                <input
-                  type="radio"
-                  name="mode"
-                  disabled={calculating}
-                  checked={mode === "both"}
-                  onChange={() => {
-                    setMode("both");
-                    blip("core");
-                  }}
-                />
-                <span className="seg-text">
-                  <span className="seg-dot" />
-                  Пакетный (Дом + Город)
-                </span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="mode"
-                  disabled={calculating}
-                  checked={mode === "dom"}
-                  onChange={() => {
-                    setMode("dom");
-                    blip("core");
-                  }}
-                />
-                <span className="seg-text">
-                  <span className="seg-dot" />
-                  Только «Южный Дом»
-                </span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="mode"
-                  disabled={calculating}
-                  checked={mode === "gorod"}
-                  onChange={() => {
-                    setMode("gorod");
-                    blip("core");
-                  }}
-                />
-                <span className="seg-text">
-                  <span className="seg-dot" />
-                  Только «Южный Город»
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div className="source-row">
-            <span className="label">Источник</span>
-            <input className="path-input" value={source} readOnly placeholder="путь не выбран" />
-            <button className="btn" disabled={calculating} onClick={() => void selectSource("folder")} onMouseEnter={() => blip("decoder")}>
-              <FolderOpen className="icon" />
-              Выбрать папку
-            </button>
-            <button className="btn" disabled={calculating} onClick={() => void selectSource("file")} onMouseEnter={() => blip("decoder")}>
-              <FileText className="icon" />
-              Выбрать файл
-            </button>
-          </div>
-
-          <div className={`hint ${hint.warn ? "warn" : ""}`}>
-            {hint.warn ? <TriangleAlert className="icon" /> : <Info className="icon" />}
-            <span>{hint.text}</span>
-          </div>
-
-          <div className="settings-grid">
-            <div className="output-preview">
-              <div className="op-row">
-                <FolderOpen className="icon" />
-                Папка и имена файлов создаются автоматически из месяца и номера договора:
-              </div>
-              <div className="op-row">
-                <FileSpreadsheet className="icon" />
-                <strong>«Месяц Год ТНС» / «Договор_Месяц_Год.xlsx»</strong>
-              </div>
-            </div>
-            <button
-              className={`btn primary calculate${calculating ? " spin" : ""}`}
-              onClick={() => {
-                blip("core");
-                void calculate();
-              }}
-              disabled={calculating}
-            >
-              {calculating ? <LoaderCircle className="icon" /> : <Zap className="icon" />}
-              {calculating ? "Расчёт идёт..." : "Запуск расчёта"}
-            </button>
-          </div>
-        </section>
-
-        <div className={`status ${statusTone === "idle" ? "" : statusTone}`}>
-          <span className={`led ${statusTone === "idle" ? "" : statusTone}`} />
-          <span>{status}</span>
+      <main className="shell">
+        <div className="stage" aria-hidden="true">
+          <span className="stage-tag left">TNS-CALC · DIE REV 0.2.2</span>
+          <span className="stage-tag right">X1 12.000 MHz · 3 nm</span>
         </div>
 
-        <div className="progress-wrap">
-          <div className="progress">
-            <div className="progress-fill" style={{ width: `${clamp(progress.percent, 0, 100)}%` }} />
-          </div>
-          {calculating && (
-            <div className="progress-label">
-              <span>
-                {progress.message} · <span className="pct">{Math.round(clamp(progress.percent, 0, 100))}%</span>
+        <section className="console">
+          <Pipeline
+            sourceReady={detect !== null}
+            sourceWarn={hint.warn}
+            calculating={calculating}
+            hasResults={hasResults}
+            onHistory={() => {
+              blip("history");
+              void openHistory();
+            }}
+            onHelp={() => {
+              blip("decoder");
+              setHelpOpen(true);
+            }}
+          />
+
+          <div className="console-scroll">
+            <section className="deck">
+              <div className="deck-col">
+                <div className="section-head">
+                  <span className="section-index">01</span>
+                  <h2 className="section-title">Исходные данные</h2>
+                  <span className="head-note">
+                    COM-01 · {mode === "both" ? "ПАКЕТНЫЙ" : mode === "dom" ? "ДОМ" : "ГОРОД"}
+                  </span>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">
+                    <Cpu size={13} />
+                    Режим расчёта
+                  </span>
+                  <div className="mode-cards" role="radiogroup" aria-label="Режим расчёта">
+                    <label className={`mode-card ${mode === "both" ? "active" : ""}`}>
+                      <input
+                        type="radio"
+                        name="mode"
+                        disabled={calculating}
+                        checked={mode === "both"}
+                        onChange={() => {
+                          setMode("both");
+                          blip("core");
+                        }}
+                      />
+                      <span className="mode-radio" />
+                      <span className="mode-copy">
+                        <span className="mode-title">Пакетный</span>
+                        <span className="mode-sub">Дом + Город</span>
+                      </span>
+                    </label>
+                    <label className={`mode-card ${mode === "dom" ? "active" : ""}`}>
+                      <input
+                        type="radio"
+                        name="mode"
+                        disabled={calculating}
+                        checked={mode === "dom"}
+                        onChange={() => {
+                          setMode("dom");
+                          blip("core");
+                        }}
+                      />
+                      <span className="mode-radio" />
+                      <span className="mode-copy">
+                        <span className="mode-title">Южный Дом</span>
+                        <span className="mode-sub">одна организация</span>
+                      </span>
+                    </label>
+                    <label className={`mode-card ${mode === "gorod" ? "active" : ""}`}>
+                      <input
+                        type="radio"
+                        name="mode"
+                        disabled={calculating}
+                        checked={mode === "gorod"}
+                        onChange={() => {
+                          setMode("gorod");
+                          blip("core");
+                        }}
+                      />
+                      <span className="mode-radio" />
+                      <span className="mode-copy">
+                        <span className="mode-title">Южный Город</span>
+                        <span className="mode-sub">одна организация</span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <span className="field-label">
+                    <FolderInput size={13} />
+                    Источник
+                  </span>
+                  <div className="source-row">
+                    <input
+                      className="path-input"
+                      value={source}
+                      readOnly
+                      placeholder="путь не выбран"
+                      title={source || undefined}
+                    />
+                    <button
+                      className="btn"
+                      disabled={calculating}
+                      onClick={() => void selectSource("folder")}
+                      onMouseEnter={() => blip("decoder")}
+                    >
+                      <FolderOpen className="icon" />
+                      Выбрать папку
+                    </button>
+                    <button
+                      className="btn"
+                      disabled={calculating}
+                      onClick={() => void selectSource("file")}
+                      onMouseEnter={() => blip("decoder")}
+                    >
+                      <FileText className="icon" />
+                      Выбрать файл
+                    </button>
+                  </div>
+                  <div className={`hint ${hint.warn ? "warn" : ""}`}>
+                    {hint.warn ? <TriangleAlert className="icon" /> : <Info className="icon" />}
+                    <span>{hint.text}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="deck-col">
+                <div className="section-head">
+                  <span className="section-index">02</span>
+                  <h2 className="section-title">Запуск</h2>
+                </div>
+
+                <div className="launch-card">
+                  <div className="output-preview">
+                    <div className="op-row">
+                      <FolderOpen className="icon" />
+                      <span>Папка и имена файлов создаются автоматически из месяца и номера договора.</span>
+                    </div>
+                    <div className="op-row mono">
+                      <FileSpreadsheet className="icon" />
+                      <span>«Месяц Год ТНС» / «Договор_Месяц_Год.xlsx»</span>
+                    </div>
+                  </div>
+
+                  <button
+                    className={`btn calculate${calculating ? " spin" : ""}`}
+                    onClick={() => {
+                      blip("core");
+                      void calculate();
+                    }}
+                    onMouseEnter={() => blip("core")}
+                    disabled={calculating}
+                  >
+                    {calculating ? <LoaderCircle className="icon" /> : <Zap className="icon" />}
+                    {calculating ? "Расчёт идёт..." : "Запуск расчёта"}
+                  </button>
+
+                  <div className="launch-note">
+                    <span className={`led ${calculating ? "busy" : hasResults ? "ok" : ""}`} />
+                    {calculating
+                      ? "Идёт расчёт — окно лучше не закрывать"
+                      : "Данные обрабатываются локально, без облака"}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <div className={`telemetry ${statusTone === "idle" ? "" : statusTone}`}>
+              <span className={`led ${statusTone === "idle" ? "" : statusTone}`} />
+              <span className="telemetry-text" title={status} role="status" aria-live="polite">
+                {status}
               </span>
-              <button className="btn danger" onClick={cancelCalculation}>
-                <XCircle className="icon" />
-                Отменить
-              </button>
+              <span className="telemetry-right">
+                {calculating && (
+                  <>
+                    <span className="telemetry-note">{progress.message}</span>
+                    <span className="pct">{Math.round(clamp(progress.percent, 0, 100))}%</span>
+                    <button className="btn danger sm" onClick={cancelCalculation}>
+                      <XCircle className="icon" />
+                      Отменить
+                    </button>
+                  </>
+                )}
+              </span>
+              <span
+                className="telemetry-track"
+                role="progressbar"
+                aria-label="Прогресс расчёта"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(clamp(progress.percent, 0, 100))}
+              >
+                <span
+                  className="telemetry-fill"
+                  style={{ width: `${clamp(progress.percent, 0, 100)}%` }}
+                />
+              </span>
             </div>
-          )}
-        </div>
 
-        {alert && (
-          <div className="alert-banner" role="alert">
-            <TriangleAlert className="icon" />
-            <div className="alert-text">
-              {alert.split("\n").map((line, index) => (
-                <div key={index}>{line}</div>
-              ))}
-            </div>
-            <button className="btn ghost alert-close" onClick={() => setAlert(null)}>
-              <X className="icon" />
-            </button>
-          </div>
-        )}
-
-        <div className="tabs">
-          {visibleTabs.map((key) => (
-            <button key={key} className={`tab ${activeTab === key ? "active" : ""}`} onClick={() => { setTab(key); blip("core"); }}>
-              {key === "dom" ? <Home className="icon" /> : <Building2 className="icon" />}
-              {key === "dom" ? "ООО «Южный Дом»" : "ООО «Южный Город»"}
-            </button>
-          ))}
-        </div>
-
-        <section className="results glass" onMouseEnter={() => blip("balance")}>
-          <div className="section-head">
-            <div className="section-title">Результаты расчёта</div>
-            <div className="head-note">{activeResult ? activeResult.period : "ожидание данных"}</div>
-          </div>
-          <div className="metrics">
-            <MetricCard label="Энергия день" value={energy(activeResult?.total_day)} tone="warning" />
-            <MetricCard label="Энергия ночь" value={energy(activeResult?.total_night)} tone="purple" />
-            <MetricCard label="ОДН" value={energy(activeResult?.total_odn)} tone="success" />
-            <MetricCard label="Итого начислено" value={energy(activeResult?.total_all)} tone="accent" />
-          </div>
-          <ResultsTable rows={activeResult?.preview_rows ?? []} />
-        </section>
-
-        <footer className="footer">
-          <button className="btn" onClick={() => { blip("writer"); openResultFile(); }} disabled={!activeResult}>
-            <FileSpreadsheet className="icon" />
-            Открыть рассчитанный файл в Excel
-          </button>
-          <button className="btn" onClick={() => { blip("writer"); openResultFolder(); }} disabled={!activeResult}>
-            <FolderOpen className="icon" />
-            Открыть папку с файлами ТНС
-          </button>
-          <div className="balance">
-            Баланс начислений:{" "}
-            {activeResult ? (
-              activeResult.balance_ok || activeResult.balance_diff === 0 ? (
-                <span className="ok">
-                  <span className="led ok" />
-                  сходится
-                </span>
-              ) : (
-                <span className="bad">
-                  <span className="led error" />
-                  расхождение {fmt(activeResult.balance_diff)}
-                </span>
-              )
-            ) : (
-              <span>—</span>
+            {alert && (
+              <div className="alert-banner" role="alert">
+                <TriangleAlert className="icon" />
+                <div className="alert-text">
+                  {alert.split("\n").map((line, index) => (
+                    <div key={index}>{line}</div>
+                  ))}
+                </div>
+                <button className="btn ghost sm alert-close" aria-label="Закрыть предупреждение" onClick={() => setAlert(null)}>
+                  <X className="icon" />
+                </button>
+              </div>
             )}
+
+            <section className="results" onMouseEnter={() => blip("balance")}>
+              <div className="results-head">
+                <div className="section-head">
+                  <span className="section-index">03</span>
+                  <h2 className="section-title">Результаты расчёта</h2>
+                  <span className="head-note">
+                    {activeResult ? `${activeResult.period} · ${activeResult.houses_count} домов` : "ожидание данных"}
+                  </span>
+                </div>
+                <div className="tabs" role="tablist" aria-label="Организация">
+                  {visibleTabs.map((key) => (
+                    <button
+                      key={key}
+                      className={`tab ${activeTab === key ? "active" : ""}`}
+                      role="tab"
+                      aria-selected={activeTab === key}
+                      onClick={() => {
+                        setTab(key);
+                        blip("core");
+                      }}
+                    >
+                      {key === "dom" ? <Home className="icon" /> : <Building2 className="icon" />}
+                      {key === "dom" ? "Южный Дом" : "Южный Город"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="metrics">
+                <MetricCard
+                  label="Энергия день"
+                  value={energy(activeResult?.total_day)}
+                  tone="day"
+                  icon={<Sun className="icon" />}
+                />
+                <MetricCard
+                  label="Энергия ночь"
+                  value={energy(activeResult?.total_night)}
+                  tone="night"
+                  icon={<Moon className="icon" />}
+                />
+                <MetricCard
+                  label="ОДН"
+                  value={energy(activeResult?.total_odn)}
+                  tone="odn"
+                  icon={<Gauge className="icon" />}
+                />
+                <MetricCard
+                  label="Итого начислено"
+                  value={energy(activeResult?.total_all)}
+                  tone="total"
+                  icon={<Sigma className="icon" />}
+                />
+              </div>
+
+              <ResultsTable rows={activeResult?.preview_rows ?? []} />
+            </section>
+
+            <footer className="footer">
+              <button
+                className="btn"
+                onClick={() => {
+                  blip("writer");
+                  openResultFile();
+                }}
+                disabled={!activeResult}
+              >
+                <FileSpreadsheet className="icon" />
+                Открыть файл в Excel
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  blip("writer");
+                  openResultFolder();
+                }}
+                disabled={!activeResult}
+              >
+                <FolderOpen className="icon" />
+                Папка с файлами
+              </button>
+              <div className="balance">
+                Баланс начислений:{" "}
+                {activeResult ? (
+                  activeResult.balance_ok || activeResult.balance_diff === 0 ? (
+                    <span className="ok">
+                      <span className="led ok" />
+                      сходится
+                    </span>
+                  ) : (
+                    <span className="bad">
+                      <span className="led error" />
+                      расхождение {fmt(activeResult.balance_diff)}
+                    </span>
+                  )
+                ) : (
+                  <span>—</span>
+                )}
+              </div>
+              <div className="version">v0.2.2</div>
+            </footer>
           </div>
-          <div className="version">v0.2.2</div>
-        </footer>
+        </section>
       </main>
+
 
       {helpOpen && (
         <div className="modal-backdrop" onClick={() => setHelpOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="help-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-head">
               <BookOpen className="icon" />
-              <h2>Справка и аудит</h2>
-              <button className="btn ghost alert-close close-btn" onClick={() => setHelpOpen(false)}>
+              <h2 id="help-title">Справка и аудит</h2>
+              <button className="btn ghost alert-close close-btn" aria-label="Закрыть справку" onClick={() => setHelpOpen(false)}>
                 <X className="icon" />
               </button>
             </div>
@@ -794,11 +956,17 @@ export default function App() {
 
       {historyOpen && (
         <div className="modal-backdrop" onClick={() => setHistoryOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="history-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-head">
               <History className="icon" />
-              <h2>История расчётов</h2>
-              <button className="btn ghost alert-close close-btn" onClick={() => setHistoryOpen(false)}>
+              <h2 id="history-title">История расчётов</h2>
+              <button className="btn ghost alert-close close-btn" aria-label="Закрыть историю" onClick={() => setHistoryOpen(false)}>
                 <X className="icon" />
               </button>
             </div>
