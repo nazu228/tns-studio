@@ -9,8 +9,8 @@ const inTauri = "__TAURI_INTERNALS__" in window;
  *  data-tauri-drag-region не наследуется на детей — вешаем на каждый слой. */
 export function Titlebar({ tone, label }: { tone: LedTone; label: string }) {
   return (
-    <header className="titlebar">
-      <div className="titlebar-brand">
+    <header className="titlebar" data-tauri-drag-region>
+      <div className="titlebar-brand" data-tauri-drag-region>
         <div className="brand-mark" data-tauri-drag-region>
           <Microchip size={14} />
         </div>
