@@ -278,6 +278,17 @@ export default function App() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [backupMessage, setBackupMessage] = useState("");
   const [alert, setAlert] = useState<string | null>(null);
+  const [hotBlocks, setHotBlocks] = useState<Record<string, boolean>>({});
+
+  const blipTimers = useRef<Record<string, number>>({});
+  const blip = (block: string) => {
+    setHotBlocks((h) => ({ ...h, [block]: true }));
+    const prev = blipTimers.current[block];
+    if (prev) window.clearTimeout(prev);
+    blipTimers.current[block] = window.setTimeout(() => {
+      setHotBlocks((h) => ({ ...h, [block]: false }));
+    }, 1000);
+  };
 
   const modeRef = useRef<Mode>(mode);
   const processingKindRef = useRef<Tab | null>(null);
@@ -394,6 +405,8 @@ export default function App() {
             summaries.push(
               `${result.consumer} · ${result.period} — домов ${result.houses_count}, итого ${fmt(result.total_all)} кВт*ч`,
             );
+            blip("writer");
+            blip("balance");
             if (cancelledRef.current) break;
           }
         } else {
@@ -411,6 +424,8 @@ export default function App() {
           if (result.warning) warnings.push(result.warning);
           if (result.history_warning) warnings.push(result.history_warning);
           summaries.push(`${orgLabel(file.kind)} — домов ${result.houses_count}, ${fmt(result.total_all)} кВт*ч`);
+          blip("writer");
+          blip("balance");
 
           if (cancelledRef.current) break;
           if (index < plan.files.length - 1 && file.kind === "dom") {
@@ -498,7 +513,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Board />
+      <Board hot={hotBlocks} calculating={calculating} />
       <Titlebar
         tone={statusTone}
         label={calculating ? "РАСЧЁТ" : statusTone === "error" ? "ОШИБКА" : "СИСТЕМА"}
@@ -510,8 +525,14 @@ export default function App() {
           sourceWarn={hint.warn}
           calculating={calculating}
           hasResults={hasResults}
-          onHistory={() => void openHistory()}
-          onHelp={() => setHelpOpen(true)}
+          onHistory={() => {
+            blip("history");
+            void openHistory();
+          }}
+          onHelp={() => {
+            blip("decoder");
+            setHelpOpen(true);
+          }}
         />
 
         <section className="settings glass">
@@ -534,7 +555,10 @@ export default function App() {
                   name="mode"
                   disabled={calculating}
                   checked={mode === "both"}
-                  onChange={() => setMode("both")}
+                  onChange={() => {
+                    setMode("both");
+                    blip("core");
+                  }}
                 />
                 <span className="seg-text">
                   <span className="seg-dot" />
@@ -547,7 +571,10 @@ export default function App() {
                   name="mode"
                   disabled={calculating}
                   checked={mode === "dom"}
-                  onChange={() => setMode("dom")}
+                  onChange={() => {
+                    setMode("dom");
+                    blip("core");
+                  }}
                 />
                 <span className="seg-text">
                   <span className="seg-dot" />
@@ -560,7 +587,10 @@ export default function App() {
                   name="mode"
                   disabled={calculating}
                   checked={mode === "gorod"}
-                  onChange={() => setMode("gorod")}
+                  onChange={() => {
+                    setMode("gorod");
+                    blip("core");
+                  }}
                 />
                 <span className="seg-text">
                   <span className="seg-dot" />
@@ -573,11 +603,11 @@ export default function App() {
           <div className="source-row">
             <span className="label">Источник</span>
             <input className="path-input" value={source} readOnly placeholder="путь не выбран" />
-            <button className="btn" disabled={calculating} onClick={() => void selectSource("folder")}>
+            <button className="btn" disabled={calculating} onClick={() => void selectSource("folder")} onMouseEnter={() => blip("decoder")}>
               <FolderOpen className="icon" />
               Выбрать папку
             </button>
-            <button className="btn" disabled={calculating} onClick={() => void selectSource("file")}>
+            <button className="btn" disabled={calculating} onClick={() => void selectSource("file")} onMouseEnter={() => blip("decoder")}>
               <FileText className="icon" />
               Выбрать файл
             </button>
@@ -599,7 +629,14 @@ export default function App() {
                 <strong>«Месяц Год ТНС» / «Договор_Месяц_Год.xlsx»</strong>
               </div>
             </div>
-            <button className={`btn primary calculate${calculating ? " spin" : ""}`} onClick={() => void calculate()} disabled={calculating}>
+            <button
+              className={`btn primary calculate${calculating ? " spin" : ""}`}
+              onClick={() => {
+                blip("core");
+                void calculate();
+              }}
+              disabled={calculating}
+            >
               {calculating ? <LoaderCircle className="icon" /> : <Zap className="icon" />}
               {calculating ? "Расчёт идёт..." : "Запуск расчёта"}
             </button>
@@ -644,14 +681,14 @@ export default function App() {
 
         <div className="tabs">
           {visibleTabs.map((key) => (
-            <button key={key} className={`tab ${activeTab === key ? "active" : ""}`} onClick={() => setTab(key)}>
+            <button key={key} className={`tab ${activeTab === key ? "active" : ""}`} onClick={() => { setTab(key); blip("core"); }}>
               {key === "dom" ? <Home className="icon" /> : <Building2 className="icon" />}
               {key === "dom" ? "ООО «Южный Дом»" : "ООО «Южный Город»"}
             </button>
           ))}
         </div>
 
-        <section className="results glass">
+        <section className="results glass" onMouseEnter={() => blip("balance")}>
           <div className="section-head">
             <div className="section-title">Результаты расчёта</div>
             <div className="head-note">{activeResult ? activeResult.period : "ожидание данных"}</div>
@@ -666,11 +703,11 @@ export default function App() {
         </section>
 
         <footer className="footer">
-          <button className="btn" onClick={openResultFile} disabled={!activeResult}>
+          <button className="btn" onClick={() => { blip("writer"); openResultFile(); }} disabled={!activeResult}>
             <FileSpreadsheet className="icon" />
             Открыть рассчитанный файл в Excel
           </button>
-          <button className="btn" onClick={openResultFolder} disabled={!activeResult}>
+          <button className="btn" onClick={() => { blip("writer"); openResultFolder(); }} disabled={!activeResult}>
             <FolderOpen className="icon" />
             Открыть папку с файлами ТНС
           </button>
@@ -818,7 +855,7 @@ export default function App() {
               )}
             </div>
             <div className="modal-foot">
-              <button className="btn gold backup" onClick={() => void createBackup()}>
+              <button className="btn gold backup" onClick={() => { blip("history"); void createBackup(); }}>
                 <DatabaseBackup className="icon" />
                 Создать бэкап БД
               </button>
