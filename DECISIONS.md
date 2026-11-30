@@ -211,3 +211,15 @@
 **Consequence:** GitHub Release `v0.2.1` published `TNS.Energy.Studio_0.2.1_x64-setup.exe` (8 475 181 bytes), `.exe.sig` and `latest.json` (run 45155312014 success); `releases/latest/download/latest.json` serves 0.2.1 with a valid installer URL. Installed 0.2.0 apps update by running the 0.2.1 installer; the updater manifest is ready, but the UI does not call `update_check` yet, so there is no in-app update button. The stale `v0.2.0` tag still needs manual deletion.
 
 **Tried and rejected:** replacing only the local installed exe (would diverge from the published updater release); reworking the release workflow for this tag (not needed).
+
+## 2026-11-30 — UI shell redesign is authorized and supersedes the design-parity freeze
+
+**Context:** the port phase is complete (release 0.2.1, updater live) and the parity-harness UI is a deliberate PySide6 QSS port (slate/sky blue, Segoe UI, emoji icons, ±2px from legacy). The owner requested a full UI shell redesign ("AAA+, emotionally impressive, creative, unusual, convenient") with all functionality preserved; the old design-parity freeze blocks that work.
+
+**Decision:** the design-parity freeze applied to the migration phase and is lifted by owner request. The UI shell (App.tsx, styles.css, tauri.conf.json window spec) moves to a "transparent PCB/processor" design: acrylic transparent window with a custom titlebar, graphite-silicon substrate with copper traces and cyan electron accents, Unbounded/Golos Text/JetBrains Mono fonts, lucide icons. Functional behavior, the IPC contract (`ipc.ts`) and the golden xlsx writer are untouched; `tests/parity` (xlsx signatures) remains the release gate. Shell work happens on branch `redesign-shell`, delivered in stages: 1 shell, 2 motion/electrons, 3 modals and bonuses (update_check button, window-state).
+
+**Why:** the port is done and golden-verified; the parity freeze served the migration, not the product. The owner explicitly confirmed the redesign scope and that every existing function must keep working.
+
+**Consequence:** App.tsx layout/visual strings and styles.css may change freely; ipc.ts command usage, the calculation flow, progress/cancel, history/backup and modal behavior must keep working and be smoke-tested live. New UI-only deps (fontsource variable fonts, lucide-react) require `npm --prefix apps/ui ci` after lockfile changes. UI screenshots were never an automated oracle; `scripts/verify.ps1 -RequireRustOutput` stays the release gate.
+
+**Tried and rejected:** keeping the QSS parity theme behind a settings toggle (doubles maintenance, no owner value); redesigning the Rust core or the xlsx writer (out of scope, parity-locked).

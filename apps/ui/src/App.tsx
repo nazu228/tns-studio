@@ -17,6 +17,30 @@ import {
   type ProcessResult,
   type StatementKind,
 } from "./ipc";
+import { Board } from "./Board";
+import { Titlebar, type LedTone } from "./Titlebar";
+import {
+  BookOpen,
+  Building2,
+  Cpu,
+  DatabaseBackup,
+  FileSpreadsheet,
+  FileText,
+  FolderOpen,
+  History,
+  Home,
+  Info,
+  LoaderCircle,
+  ScanSearch,
+  ShieldCheck,
+  TriangleAlert,
+  X,
+  XCircle,
+  Zap,
+} from "lucide-react";
+import "@fontsource-variable/unbounded";
+import "@fontsource-variable/golos-text";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 
 type Tab = "dom" | "gorod";
@@ -25,7 +49,7 @@ type ResultsMap = { dom?: ProcessResult; gorod?: ProcessResult };
 type PlannedFile = { kind: Tab | "pdf"; path: string };
 type CalculationPlan = { files: PlannedFile[]; outputDir?: string; warning?: string };
 
-const DEFAULT_HINT = "ℹ️ В папке найдено 0 файлов .xlsx/.pdf. Ведомости ТНС определяются при расчёте.";
+const DEFAULT_HINT = "Выберите папку или файл .xlsx/.pdf — ведомости ТНС определяются автоматически при расчёте.";
 
 const fmt = (value: number | undefined) => (value === undefined ? "—" : value.toFixed(3));
 const energy = (value: number | undefined) => (value === undefined ? "—" : `${value.toFixed(3)} кВт*ч`);
@@ -42,18 +66,18 @@ const errorText = (error: unknown) => {
 
 const isCancellation = (error: unknown) => errorText(error).toLowerCase().includes("отмен");
 
-const describeDetect = (detected: DetectResult): string => {
+const describeDetect = (detected: DetectResult): { text: string; warn: boolean } => {
   if (!detected.is_dir) {
     const file = detected.files[0];
-    if (!file) return "⚠️ Файл не выбран.";
-    if (file.error) return `⚠️ Не удалось прочитать файл: ${file.error}`;
+    if (!file) return { text: "Файл не выбран.", warn: true };
+    if (file.error) return { text: `Не удалось прочитать файл: ${file.error}`, warn: true };
     if (file.kind === "pdf") {
-      return `ℹ️ Выбран PDF: ${file.path.split(/[\\/]/).pop() ?? ""}. Ведомости ТНС определятся при расчёте.`;
+      return { text: `Выбран PDF: ${file.path.split(/[\\/]/).pop() ?? ""}. Ведомости ТНС определятся при расчёте.`, warn: false };
     }
     if (file.kind === "unknown") {
-      return "⚠️ Не удалось определить тип ведомости. Ожидается ведомость ООО «Южный Дом» или ООО «Южный Город».";
+      return { text: "Не удалось определить тип ведомости. Ожидается ведомость ООО «Южный Дом» или ООО «Южный Город».", warn: true };
     }
-    return `ℹ️ Найден файл: ${orgLabel(file.kind)} · договор ${file.contract || "не указан"}`;
+    return { text: `Найден файл: ${orgLabel(file.kind)} · договор ${file.contract || "не указан"}`, warn: false };
   }
 
   const dom = detected.files.filter((file) => file.error === null && file.kind === "dom").length;
@@ -61,8 +85,8 @@ const describeDetect = (detected: DetectResult): string => {
   const pdf = detected.files.filter((file) => file.error === null && file.kind === "pdf").length;
   const unknown = detected.files.length - dom - gorod - pdf;
   const unreadable = detected.files.filter((file) => file.error !== null).length;
-  const summary = `ℹ️ В папке найдено ${detected.files.length} файлов .xlsx/.pdf: дом — ${dom}, город — ${gorod}, PDF — ${pdf}, не определено — ${unknown}.`;
-  return unreadable > 0 ? `${summary} ⚠️ Не удалось прочитать файлов: ${unreadable}.` : summary;
+  const summary = `В папке найдено ${detected.files.length} файлов .xlsx/.pdf: дом — ${dom}, город — ${gorod}, PDF — ${pdf}, не определено — ${unknown}.`;
+  return unreadable > 0 ? { text: `${summary} Не удалось прочитать файлов: ${unreadable}.`, warn: true } : { text: summary, warn: false };
 };
 
 const planCalculation = (detected: DetectResult, currentMode: Mode): CalculationPlan | { error: string } => {
@@ -73,17 +97,17 @@ const planCalculation = (detected: DetectResult, currentMode: Mode): Calculation
 
   if (!detected.is_dir) {
     const file = detected.files[0];
-    if (!file) return { error: "⚠️ Файл не выбран. Выберите ведомость .xlsx или .pdf." };
-    if (file.error) return { error: `⚠️ Не удалось прочитать файл: ${file.error}` };
+    if (!file) return { error: "Файл не выбран. Выберите ведомость .xlsx или .pdf." };
+    if (file.error) return { error: `Не удалось прочитать файл: ${file.error}` };
     if (file.kind === "pdf") {
       return { files: [{ kind: "pdf", path: file.path }] };
     }
     if (file.kind === "unknown") {
-      return { error: "⚠️ Не удалось определить тип ведомости. Ожидается ведомость ООО «Южный Дом» или ООО «Южный Город»." };
+      return { error: "Не удалось определить тип ведомости. Ожидается ведомость ООО «Южный Дом» или ООО «Южный Город»." };
     }
     if (currentMode !== "both" && file.kind !== currentMode) {
       return {
-        error: `⚠️ Выбрана ведомость ${orgLabel(file.kind)}, а режим расчёта — ${orgLabel(currentMode)}. Выберите файл другой организации или измените режим.`,
+        error: `Выбрана ведомость ${orgLabel(file.kind)}, а режим расчёта — ${orgLabel(currentMode)}. Выберите файл другой организации или измените режим.`,
       };
     }
     return { files: [{ kind: file.kind, path: file.path }] };
@@ -92,10 +116,10 @@ const planCalculation = (detected: DetectResult, currentMode: Mode): Calculation
   if (currentMode === "dom" || currentMode === "gorod") {
     const candidates = currentMode === "dom" ? domFiles : gorodFiles;
     if (candidates.length > 1) {
-      return { error: "⚠️ В папке несколько исходных ведомостей одной организации. Оставьте одну и повторите расчёт." };
+      return { error: "В папке несколько исходных ведомостей одной организации. Оставьте одну и повторите расчёт." };
     }
     if (candidates.length === 0 && pdfFiles.length === 0) {
-      return { error: `⚠️ В папке не найдена ведомость ${orgLabel(currentMode)} (.xlsx или .pdf).` };
+      return { error: `В папке не найдена ведомость ${orgLabel(currentMode)} (.xlsx или .pdf).` };
     }
     const files: PlannedFile[] = [];
     if (candidates[0]) files.push({ kind: currentMode, path: candidates[0].path });
@@ -105,11 +129,11 @@ const planCalculation = (detected: DetectResult, currentMode: Mode): Calculation
 
   if (domFiles.length > 1 || gorodFiles.length > 1) {
     return {
-      error: "⚠️ В папке несколько исходных ведомостей одной организации. Оставьте по одной ведомости «Дом» и «Город».",
+      error: "В папке несколько исходных ведомостей одной организации. Оставьте по одной ведомости «Дом» и «Город».",
     };
   }
   if (domFiles.length === 0 && gorodFiles.length === 0 && pdfFiles.length === 0) {
-    return { error: "⚠️ В папке не найдены ведомости ТНС (.xlsx или .pdf)." };
+    return { error: "В папке не найдены ведомости ТНС (.xlsx или .pdf)." };
   }
 
   const files: PlannedFile[] = [];
@@ -119,9 +143,9 @@ const planCalculation = (detected: DetectResult, currentMode: Mode): Calculation
 
   const warning =
     domFiles.length === 0 && pdfFiles.length === 0
-      ? `⚠️ Ведомость ${orgLabel("dom")} не найдена — обработана только ${orgLabel("gorod")}.`
+      ? `Ведомость ${orgLabel("dom")} не найдена — обработана только ${orgLabel("gorod")}.`
       : gorodFiles.length === 0 && pdfFiles.length === 0
-        ? `⚠️ Ведомость ${orgLabel("gorod")} не найдена — обработана только ${orgLabel("dom")}.`
+        ? `Ведомость ${orgLabel("gorod")} не найдена — обработана только ${orgLabel("dom")}.`
         : undefined;
 
   return { files, outputDir: detected.path, warning };
@@ -142,15 +166,15 @@ function ResultsTable({ rows }: { rows: ProcessResult["preview_rows"] }) {
       <table>
         <thead>
           <tr>
-            <th>№</th>
+            <th className="num">№</th>
             <th>Адрес дома (Объект)</th>
-            <th>Энергия День</th>
-            <th>Энергия Ночь</th>
-            <th>ОДН</th>
-            <th>ИТОГО начислено</th>
-            <th>Контроль (ст. АВ)</th>
-            <th>Отклонение</th>
-            <th>Приборы (раб/рез)</th>
+            <th className="num">Энергия День</th>
+            <th className="num">Энергия Ночь</th>
+            <th className="num">ОДН</th>
+            <th className="num">ИТОГО начислено</th>
+            <th className="num">Контроль (ст. АВ)</th>
+            <th className="num">Отклонение</th>
+            <th className="num">Приборы (раб/рез)</th>
           </tr>
         </thead>
         <tbody>
@@ -163,15 +187,15 @@ function ResultsTable({ rows }: { rows: ProcessResult["preview_rows"] }) {
           ) : (
             rows.map((row) => (
               <tr key={row.num}>
-                <td>{row.num}</td>
+                <td className="num">{row.num}</td>
                 <td>{row.name}</td>
-                <td>{fmt(row.day)}</td>
-                <td>{fmt(row.night)}</td>
-                <td>{fmt(row.odn)}</td>
-                <td className="strong">{fmt(row.total)}</td>
-                <td>{fmt(row.control)}</td>
-                <td className={row.diff === 0 ? "ok" : "bad"}>{fmt(row.diff)}</td>
-                <td>{`${row.meters_active} раб. / ${row.meters_res} рез.`}</td>
+                <td className="num">{fmt(row.day)}</td>
+                <td className="num">{fmt(row.night)}</td>
+                <td className="num">{fmt(row.odn)}</td>
+                <td className="num strong">{fmt(row.total)}</td>
+                <td className="num">{fmt(row.control)}</td>
+                <td className={`num ${row.diff === 0 ? "ok" : "bad"}`}>{fmt(row.diff)}</td>
+                <td className="num">{`${row.meters_active} раб. / ${row.meters_res} рез.`}</td>
               </tr>
             ))
           )}
@@ -181,11 +205,67 @@ function ResultsTable({ rows }: { rows: ProcessResult["preview_rows"] }) {
   );
 }
 
+function Pipeline({
+  sourceReady,
+  sourceWarn,
+  calculating,
+  hasResults,
+  onHistory,
+  onHelp,
+}: {
+  sourceReady: boolean;
+  sourceWarn: boolean;
+  calculating: boolean;
+  hasResults: boolean;
+  onHistory: () => void;
+  onHelp: () => void;
+}) {
+  const coreLed = calculating ? "busy" : hasResults ? "ok" : "";
+  return (
+    <section className="pipeline glass">
+      <div className={`pipeline-node ${sourceReady ? "active" : ""}`}>
+        <span className={`led ${sourceReady ? (sourceWarn ? "warn" : "ok") : ""}`} />
+        <div className="node-text">
+          <div className="node-title">Источник</div>
+          <div className="node-sub">.xlsx / .pdf</div>
+        </div>
+      </div>
+      <div className={`pipeline-link ${sourceReady ? "lit" : ""}`} />
+      <div className={`pipeline-node ${calculating || hasResults ? "active" : ""}`}>
+        <span className={`led ${coreLed}`} />
+        <div className="node-text">
+          <div className="node-title">Ядро расчёта</div>
+          <div className="node-sub">День · Ночь · ОДН</div>
+        </div>
+      </div>
+      <div className={`pipeline-link ${calculating || hasResults ? "lit" : ""}`} />
+      <div className={`pipeline-node ${hasResults && !calculating ? "active" : ""}`}>
+        <span className={`led ${calculating ? "busy" : hasResults ? "ok" : ""}`} />
+        <div className="node-text">
+          <div className="node-title">Ведомость</div>
+          <div className="node-sub">2 листа · SQLite</div>
+        </div>
+      </div>
+      <div className="pipeline-actions">
+        <button className="btn ghost" onClick={onHistory}>
+          <History className="icon" />
+          История
+        </button>
+        <button className="btn ghost" onClick={onHelp}>
+          <BookOpen className="icon" />
+          Справка
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function App() {
   const [mode, setMode] = useState<Mode>("both");
   const [tab, setTab] = useState<Tab>("dom");
   const [source, setSource] = useState("");
   const [status, setStatus] = useState("Готов к работе");
+  const [statusTone, setStatusTone] = useState<LedTone>("idle");
   const [calculating, setCalculating] = useState(false);
   const [progress, setProgress] = useState({ percent: 0, message: "" });
   const [detect, setDetect] = useState<DetectResult | null>(null);
@@ -202,6 +282,11 @@ export default function App() {
   const modeRef = useRef<Mode>(mode);
   const processingKindRef = useRef<Tab | null>(null);
   const cancelledRef = useRef(false);
+
+  const setStatusLine = (text: string, tone: LedTone = "idle") => {
+    setStatus(text);
+    setStatusTone(tone);
+  };
 
   useEffect(() => {
     if (!calculating) modeRef.current = mode;
@@ -236,7 +321,8 @@ export default function App() {
   const resultTabs = visibleTabs.filter((key) => results[key] !== undefined);
   const activeTab: Tab = visibleTabs.includes(tab) && results[tab] ? tab : (resultTabs[0] ?? visibleTabs[0]);
   const activeResult = results[activeTab];
-  const hint = detect ? describeDetect(detect) : DEFAULT_HINT;
+  const hint = detect ? describeDetect(detect) : { text: DEFAULT_HINT, warn: false };
+  const hasResults = Object.keys(results).length > 0;
 
   const selectSource = async (target: "folder" | "file") => {
     if (calculating) return;
@@ -247,28 +333,28 @@ export default function App() {
       setDetect(null);
       setResults({});
       setProgress({ percent: 0, message: "" });
-      setStatus("Проверка исходных данных...");
+      setStatusLine("Проверка исходных данных...", "busy");
       try {
         const detected = await detectStatement(selected);
         setDetect(detected);
-        setStatus("Готов к работе");
+        setStatusLine("Готов к работе");
       } catch (error) {
-        setStatus(`⚠️ ${errorText(error)}`);
+        setStatusLine(errorText(error), "warn");
       }
     } catch (error) {
-      setStatus(`⚠️ ${errorText(error)}`);
+      setStatusLine(errorText(error), "warn");
     }
   };
 
   const calculate = async () => {
     if (calculating) return;
     if (!detect) {
-      setStatus("⚠️ Сначала выберите файл или папку с исходными данными.");
+      setStatusLine("Сначала выберите файл или папку с исходными данными.", "warn");
       return;
     }
     const plan = planCalculation(detect, mode);
     if ("error" in plan) {
-      setStatus(plan.error);
+      setStatusLine(plan.error, "warn");
       return;
     }
 
@@ -278,7 +364,7 @@ export default function App() {
     setCalculating(true);
     setProgress({ percent: 5, message: "Подготовка..." });
     setResults({});
-    setStatus("Идёт расчёт...");
+    setStatusLine("Идёт расчёт...", "busy");
     setAlert(null);
     if (plan.files[0] && plan.files[0].kind !== "pdf") setTab(plan.files[0].kind);
     modeRef.current = mode;
@@ -290,7 +376,7 @@ export default function App() {
 
         if (file.kind === "pdf") {
           processingKindRef.current = null;
-          setStatus("Расчёт PDF-ведомостей...");
+          setStatusLine("Расчёт PDF-ведомостей...", "busy");
           const pdfResults = await processPdf({
             sourcePath: file.path,
             outputDir: plan.outputDir,
@@ -306,13 +392,13 @@ export default function App() {
             if (result.warning) warnings.push(result.warning);
             if (result.history_warning) warnings.push(result.history_warning);
             summaries.push(
-              `${result.consumer} · ${result.period} — домов ${result.houses_count}, итого ${fmt(result.total_all)} кВт*ч`
+              `${result.consumer} · ${result.period} — домов ${result.houses_count}, итого ${fmt(result.total_all)} кВт*ч`,
             );
             if (cancelledRef.current) break;
           }
         } else {
           processingKindRef.current = file.kind;
-          setStatus(`Расчёт ${orgLabel(file.kind)}...`);
+          setStatusLine(`Расчёт ${orgLabel(file.kind)}...`, "busy");
 
           const result = await processStatement({
             sourcePath: file.path,
@@ -334,25 +420,25 @@ export default function App() {
       }
 
       if (cancelledRef.current) {
-        setStatus("Отмена...");
+        setStatusLine("Отмена...", "warn");
       } else {
         setProgress({ percent: 100, message: "Готово" });
         if (warnings.length > 0) {
           setAlert(warnings.join("\n"));
-          setStatus(`✅ Расчёт завершён: ${summaries.join("; ")} (с предупреждениями)`);
+          setStatusLine(`Расчёт завершён: ${summaries.join("; ")} (с предупреждениями)`, "warn");
         } else {
           setAlert(null);
-          setStatus(`✅ Расчёт завершён: ${summaries.join("; ")}`);
+          setStatusLine(`Расчёт завершён: ${summaries.join("; ")}`, "ok");
         }
       }
     } catch (error) {
       if (isCancellation(error)) {
-        setStatus(`⏹ ${errorText(error)}`);
+        setStatusLine(errorText(error), "warn");
         setProgress({ percent: 0, message: "Отменено" });
       } else {
         const message = errorText(error);
         setAlert(message);
-        setStatus(`⚠️ ${message}`);
+        setStatusLine(message, "error");
         setProgress({ percent: 0, message: "Ошибка" });
       }
     } finally {
@@ -364,8 +450,8 @@ export default function App() {
 
   const cancelCalculation = () => {
     cancelledRef.current = true;
-    setStatus("Отмена...");
-    cancelStatement().catch((error: unknown) => setStatus(`⚠️ ${errorText(error)}`));
+    setStatusLine("Отмена...", "warn");
+    cancelStatement().catch((error: unknown) => setStatusLine(errorText(error), "warn"));
   };
 
   const openHistory = async () => {
@@ -386,163 +472,284 @@ export default function App() {
     setBackupMessage("Создание бэкапа...");
     try {
       const path = await backupDb();
-      setBackupMessage(`✅ Бэкап создан: ${path}`);
+      setBackupMessage(`Бэкап создан: ${path}`);
     } catch (error) {
-      setBackupMessage(`⚠️ ${errorText(error)}`);
+      setBackupMessage(errorText(error));
     }
   };
 
   const openResultFile = () => {
     if (!activeResult) return;
-    openFile(activeResult.target_path).catch((error: unknown) => setStatus(`⚠️ ${errorText(error)}`));
+    openFile(activeResult.target_path).catch((error: unknown) => setStatusLine(errorText(error), "warn"));
   };
 
   const openResultFolder = () => {
     if (!activeResult) return;
-    openFolder(activeResult.target_dir).catch((error: unknown) => setStatus(`⚠️ ${errorText(error)}`));
+    openFolder(activeResult.target_dir).catch((error: unknown) => setStatusLine(errorText(error), "warn"));
   };
+
+  const backupTone: LedTone = backupMessage.startsWith("Бэкап создан")
+    ? "ok"
+    : backupMessage.startsWith("Создание")
+      ? "busy"
+      : backupMessage
+        ? "warn"
+        : "idle";
 
   return (
     <div className="app">
-      <header className="header card">
-        <div>
-          <h1>ТНС ЭНЕРГО • СТУДИЯ РАСЧЁТА НАЧИСЛЕНИЙ</h1>
-          <p className="subtitle">День · Ночь · ОДН&nbsp;&nbsp;|&nbsp;&nbsp;Проверка баланса&nbsp;&nbsp;|&nbsp;&nbsp;v0.2.2</p>
-        </div>
-        <div>
-          <button className="btn ghost" onClick={() => void openHistory()}>🕘 История</button>{" "}
-          <button className="btn ghost" onClick={() => setHelpOpen(true)}>ℹ️ Справка и аудит</button>
-        </div>
-      </header>
+      <Board />
+      <Titlebar
+        tone={statusTone}
+        label={calculating ? "РАСЧЁТ" : statusTone === "error" ? "ОШИБКА" : "СИСТЕМА"}
+      />
 
-      <section className="card settings">
-        <div className="mode-row">
-          <span className="label">Режим расчёта:</span>
-          <label><input type="radio" name="mode" disabled={calculating} checked={mode === "both"} onChange={() => setMode("both")} /> Пакетный расчёт (Дом + Город)</label>
-          <label><input type="radio" name="mode" disabled={calculating} checked={mode === "dom"} onChange={() => setMode("dom")} /> Только ООО «Южный Дом»</label>
-          <label><input type="radio" name="mode" disabled={calculating} checked={mode === "gorod"} onChange={() => setMode("gorod")} /> Только ООО «Южный Город»</label>
-        </div>
+      <main className="content">
+        <Pipeline
+          sourceReady={detect !== null}
+          sourceWarn={hint.warn}
+          calculating={calculating}
+          hasResults={hasResults}
+          onHistory={() => void openHistory()}
+          onHelp={() => setHelpOpen(true)}
+        />
 
-        <div className="source-row">
-          <span className="label">Исходные данные:</span>
-          <input className="path-input" value={source} readOnly placeholder="Путь не выбран" />
-          <button className="btn" disabled={calculating} onClick={() => void selectSource("folder")}>📁 Выбрать папку</button>
-          <button className="btn" disabled={calculating} onClick={() => void selectSource("file")}>📄 Выбрать файл</button>
-        </div>
-
-        <div className="hint">{hint}</div>
-
-        <div className="settings-grid">
-          <div className="output-preview">
-            Папка и имена файлов создаются автоматически<br />
-            из месяца и номера договора ведомости:<br />
-            <strong>📁 Папка: «Месяц Год ТНС»</strong><br />
-            <strong>📄 Файл: «Договор_Месяц_Год.xlsx»</strong>
+        <section className="settings glass">
+          <div className="section-head">
+            <div className="section-title">Пульт управления</div>
+            <div className="head-note">
+              COM-01 · режим: {mode === "both" ? "пакетный" : mode === "dom" ? "дом" : "город"}
+            </div>
           </div>
-          <button className="btn primary calculate" onClick={() => void calculate()} disabled={calculating}>
-            {calculating ? "⏳ Расчёт..." : "⚡ ВЫПОЛНИТЬ РАСЧЁТ"}
-          </button>
-        </div>
-      </section>
 
-      <div className={status.startsWith("✅") ? "status success" : "status"}>{status}</div>
-
-      <div>
-        <div className="progress">
-          <div className="progress-fill" style={{ width: `${clamp(progress.percent, 0, 100)}%` }} />
-        </div>
-        {calculating && (
-          <div className="progress-label">
-            <span>{progress.message} · {Math.round(progress.percent)}%</span>
-            <button className="btn danger" onClick={cancelCalculation}>✕ Отменить</button>
-          </div>
-        )}
-      </div>
-
-      {alert && (
-        <div className="alert-banner" role="alert">
-          <div className="alert-icon">⚠️</div>
-          <div className="alert-text">
-            {alert.split("\n").map((line, index) => (
-              <div key={index}>{line}</div>
-            ))}
-          </div>
-          <button className="btn ghost alert-close" onClick={() => setAlert(null)}>✕</button>
-        </div>
-      )}
-
-      <div className="tabs">
-        {visibleTabs.map((key) => (
-          <button key={key} className={`tab ${activeTab === key ? "active" : ""}`} onClick={() => setTab(key)}>
-            {key === "dom" ? "🏠 ООО «Южный Дом»" : "🏢 ООО «Южный Город»"}
-          </button>
-        ))}
-      </div>
-
-      <section className="card results">
-        <div className="metrics">
-          <MetricCard label="ЭНЕРГИЯ ДЕНЬ" value={energy(activeResult?.total_day)} tone="warning" />
-          <MetricCard label="ЭНЕРГИЯ НОЧЬ" value={energy(activeResult?.total_night)} tone="purple" />
-          <MetricCard label="ОДН" value={energy(activeResult?.total_odn)} tone="success" />
-          <MetricCard label="ИТОГО НАЧИСЛЕНО" value={energy(activeResult?.total_all)} tone="accent" />
-        </div>
-        <ResultsTable rows={activeResult?.preview_rows ?? []} />
-      </section>
-
-      <footer className="footer">
-        <button className="btn" onClick={openResultFile} disabled={!activeResult}>
-          📊 Открыть рассчитанный файл в Excel
-        </button>
-        <button className="btn" onClick={openResultFolder} disabled={!activeResult}>
-          📂 Открыть папку с файлами ТНС
-        </button>
-        <div className="balance">
-          Баланс начислений:{" "}
-          {activeResult ? (
-            <span className={activeResult.balance_ok || activeResult.balance_diff === 0 ? "ok" : "bad"}>
-              {activeResult.balance_ok || activeResult.balance_diff === 0
-                ? "✅ сходится"
-                : `⚠️ расхождение ${fmt(activeResult.balance_diff)}`}
+          <div className="mode-row">
+            <span className="label">
+              <Cpu size={13} />
+              Режим расчёта
             </span>
-          ) : (
-            <span>—</span>
+            <div className="mode-seg">
+              <label>
+                <input
+                  type="radio"
+                  name="mode"
+                  disabled={calculating}
+                  checked={mode === "both"}
+                  onChange={() => setMode("both")}
+                />
+                <span className="seg-text">
+                  <span className="seg-dot" />
+                  Пакетный (Дом + Город)
+                </span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="mode"
+                  disabled={calculating}
+                  checked={mode === "dom"}
+                  onChange={() => setMode("dom")}
+                />
+                <span className="seg-text">
+                  <span className="seg-dot" />
+                  Только «Южный Дом»
+                </span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="mode"
+                  disabled={calculating}
+                  checked={mode === "gorod"}
+                  onChange={() => setMode("gorod")}
+                />
+                <span className="seg-text">
+                  <span className="seg-dot" />
+                  Только «Южный Город»
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div className="source-row">
+            <span className="label">Источник</span>
+            <input className="path-input" value={source} readOnly placeholder="путь не выбран" />
+            <button className="btn" disabled={calculating} onClick={() => void selectSource("folder")}>
+              <FolderOpen className="icon" />
+              Выбрать папку
+            </button>
+            <button className="btn" disabled={calculating} onClick={() => void selectSource("file")}>
+              <FileText className="icon" />
+              Выбрать файл
+            </button>
+          </div>
+
+          <div className={`hint ${hint.warn ? "warn" : ""}`}>
+            {hint.warn ? <TriangleAlert className="icon" /> : <Info className="icon" />}
+            <span>{hint.text}</span>
+          </div>
+
+          <div className="settings-grid">
+            <div className="output-preview">
+              <div className="op-row">
+                <FolderOpen className="icon" />
+                Папка и имена файлов создаются автоматически из месяца и номера договора:
+              </div>
+              <div className="op-row">
+                <FileSpreadsheet className="icon" />
+                <strong>«Месяц Год ТНС» / «Договор_Месяц_Год.xlsx»</strong>
+              </div>
+            </div>
+            <button className={`btn primary calculate${calculating ? " spin" : ""}`} onClick={() => void calculate()} disabled={calculating}>
+              {calculating ? <LoaderCircle className="icon" /> : <Zap className="icon" />}
+              {calculating ? "Расчёт идёт..." : "Запуск расчёта"}
+            </button>
+          </div>
+        </section>
+
+        <div className={`status ${statusTone === "idle" ? "" : statusTone}`}>
+          <span className={`led ${statusTone === "idle" ? "" : statusTone}`} />
+          <span>{status}</span>
+        </div>
+
+        <div className="progress-wrap">
+          <div className="progress">
+            <div className="progress-fill" style={{ width: `${clamp(progress.percent, 0, 100)}%` }} />
+          </div>
+          {calculating && (
+            <div className="progress-label">
+              <span>
+                {progress.message} · <span className="pct">{Math.round(clamp(progress.percent, 0, 100))}%</span>
+              </span>
+              <button className="btn danger" onClick={cancelCalculation}>
+                <XCircle className="icon" />
+                Отменить
+              </button>
+            </div>
           )}
         </div>
-      </footer>
+
+        {alert && (
+          <div className="alert-banner" role="alert">
+            <TriangleAlert className="icon" />
+            <div className="alert-text">
+              {alert.split("\n").map((line, index) => (
+                <div key={index}>{line}</div>
+              ))}
+            </div>
+            <button className="btn ghost alert-close" onClick={() => setAlert(null)}>
+              <X className="icon" />
+            </button>
+          </div>
+        )}
+
+        <div className="tabs">
+          {visibleTabs.map((key) => (
+            <button key={key} className={`tab ${activeTab === key ? "active" : ""}`} onClick={() => setTab(key)}>
+              {key === "dom" ? <Home className="icon" /> : <Building2 className="icon" />}
+              {key === "dom" ? "ООО «Южный Дом»" : "ООО «Южный Город»"}
+            </button>
+          ))}
+        </div>
+
+        <section className="results glass">
+          <div className="section-head">
+            <div className="section-title">Результаты расчёта</div>
+            <div className="head-note">{activeResult ? activeResult.period : "ожидание данных"}</div>
+          </div>
+          <div className="metrics">
+            <MetricCard label="Энергия день" value={energy(activeResult?.total_day)} tone="warning" />
+            <MetricCard label="Энергия ночь" value={energy(activeResult?.total_night)} tone="purple" />
+            <MetricCard label="ОДН" value={energy(activeResult?.total_odn)} tone="success" />
+            <MetricCard label="Итого начислено" value={energy(activeResult?.total_all)} tone="accent" />
+          </div>
+          <ResultsTable rows={activeResult?.preview_rows ?? []} />
+        </section>
+
+        <footer className="footer">
+          <button className="btn" onClick={openResultFile} disabled={!activeResult}>
+            <FileSpreadsheet className="icon" />
+            Открыть рассчитанный файл в Excel
+          </button>
+          <button className="btn" onClick={openResultFolder} disabled={!activeResult}>
+            <FolderOpen className="icon" />
+            Открыть папку с файлами ТНС
+          </button>
+          <div className="balance">
+            Баланс начислений:{" "}
+            {activeResult ? (
+              activeResult.balance_ok || activeResult.balance_diff === 0 ? (
+                <span className="ok">
+                  <span className="led ok" />
+                  сходится
+                </span>
+              ) : (
+                <span className="bad">
+                  <span className="led error" />
+                  расхождение {fmt(activeResult.balance_diff)}
+                </span>
+              )
+            ) : (
+              <span>—</span>
+            )}
+          </div>
+          <div className="version">v0.2.2</div>
+        </footer>
+      </main>
 
       {helpOpen && (
         <div className="modal-backdrop" onClick={() => setHelpOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
+              <BookOpen className="icon" />
               <h2>Справка и аудит</h2>
-              <button className="btn ghost" onClick={() => setHelpOpen(false)}>✕</button>
+              <button className="btn ghost alert-close close-btn" onClick={() => setHelpOpen(false)}>
+                <X className="icon" />
+              </button>
             </div>
             <div className="modal-tabs">
               <button className={helpTab === "checks" ? "active" : ""} onClick={() => setHelpTab("checks")}>
-                🔍 Как проверяются файлы и находятся счётчики
+                <ScanSearch className="icon" />
+                Как проверяются файлы и находятся счётчики
               </button>
               <button className={helpTab === "fixes" ? "active" : ""} onClick={() => setHelpTab("fixes")}>
-                🛡️ Защита от будущих ошибок (Smart Fixes)
+                <ShieldCheck className="icon" />
+                Защита от будущих ошибок (Smart Fixes)
               </button>
             </div>
             <div className="modal-body">
               {helpTab === "checks" ? (
                 <>
-                  <p>Приложение ищет в ведомости колонку «Тип» и строки 100/101/102: дом, вводной прибор учёта и субабонент.</p>
-                  <p>Колонки определяются по заголовкам, а не по жёстким номерам. Если заголовок «Начисленный объём» или «Зона тарифа» не найден, расчёт останавливается с понятной ошибкой.</p>
+                  <p className="lead">
+                    Приложение ищет в ведомости колонку «Тип» и строки 100/101/102: дом, вводной прибор учёта и
+                    субабонент.
+                  </p>
+                  <p>
+                    Колонки определяются по заголовкам, а не по жёстким номерам. Если заголовок «Начисленный объём» или
+                    «Зона тарифа» не найден, расчёт останавливается с понятной ошибкой.
+                  </p>
                   <p>Контроль сходится, когда сумма начислений по приборам совпадает с итоговой строкой ведомости.</p>
                   <p>Все операции выполняются локально через команды Tauri; данные не покидают компьютер.</p>
                 </>
               ) : (
                 <>
-                  <p>Перед записью результата приложение делает временный файл и атомарно заменяет целевой. Если Excel держит файл открытым, создаётся копия с меткой времени.</p>
-                  <p>Перед расчётом проверяются типы строк, зоны тарифа, числовые значения и итоговая строка. Ошибка в одной ячейке не приводит к молчаливой порче файла.</p>
-                  <p>История расчётов сохраняется локально в SQLite; облачная синхронизация в новой версии отключена.</p>
+                  <p className="lead">
+                    Перед записью результата приложение делает временный файл и атомарно заменяет целевой. Если Excel
+                    держит файл открытым, создаётся копия с меткой времени.
+                  </p>
+                  <p>
+                    Перед расчётом проверяются типы строк, зоны тарифа, числовые значения и итоговая строка. Ошибка в
+                    одной ячейке не приводит к молчаливой порче файла.
+                  </p>
+                  <p>
+                    История расчётов сохраняется локально в SQLite; облачная синхронизация в новой версии отключена.
+                  </p>
                 </>
               )}
             </div>
             <div className="modal-foot">
-              <button className="btn primary" onClick={() => setHelpOpen(false)}>Закрыть</button>
+              <button className="btn primary" onClick={() => setHelpOpen(false)}>
+                Закрыть
+              </button>
             </div>
           </div>
         </div>
@@ -552,8 +759,11 @@ export default function App() {
         <div className="modal-backdrop" onClick={() => setHistoryOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
+              <History className="icon" />
               <h2>История расчётов</h2>
-              <button className="btn ghost" onClick={() => setHistoryOpen(false)}>✕</button>
+              <button className="btn ghost alert-close close-btn" onClick={() => setHistoryOpen(false)}>
+                <X className="icon" />
+              </button>
             </div>
             <div className="modal-body">
               {historyLoading ? (
@@ -569,9 +779,9 @@ export default function App() {
                       <tr>
                         <th>Период</th>
                         <th>Организация</th>
-                        <th>Домов</th>
-                        <th>Итого</th>
-                        <th>Баланс</th>
+                        <th className="num">Домов</th>
+                        <th className="num">Итого</th>
+                        <th className="num">Баланс</th>
                         <th>Файл</th>
                         <th>Дата</th>
                       </tr>
@@ -579,19 +789,21 @@ export default function App() {
                     <tbody>
                       {history.map((entry) => (
                         <tr key={entry.id}>
-                          <td>{entry.period_month} {entry.period_year}</td>
+                          <td className="num">
+                            {entry.period_month} {entry.period_year}
+                          </td>
                           <td>
                             {entry.org_name}
                             <br />
                             <span className="label">договор {entry.contract_number || "—"}</span>
                           </td>
-                          <td>{entry.houses_count}</td>
-                          <td className="strong">{fmt(entry.total_all)}</td>
-                          <td className={entry.balance_diff === 0 ? "ok" : "bad"}>
-                            {entry.balance_diff === 0 ? "✅" : `⚠️ ${fmt(entry.balance_diff)}`}
+                          <td className="num">{entry.houses_count}</td>
+                          <td className="num strong">{fmt(entry.total_all)}</td>
+                          <td className={`num ${entry.balance_diff === 0 ? "ok" : "bad"}`}>
+                            {entry.balance_diff === 0 ? "сходится" : `расхождение ${fmt(entry.balance_diff)}`}
                           </td>
                           <td>{entry.saved_filename ?? "—"}</td>
-                          <td>{entry.calculated_at}</td>
+                          <td className="num">{entry.calculated_at}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -599,12 +811,20 @@ export default function App() {
                 </div>
               )}
               {backupMessage && (
-                <div className={backupMessage.startsWith("✅") ? "status success" : "status"}>{backupMessage}</div>
+                <div className={`status ${backupTone === "idle" ? "" : backupTone}`}>
+                  <span className={`led ${backupTone === "idle" ? "" : backupTone}`} />
+                  <span>{backupMessage}</span>
+                </div>
               )}
             </div>
             <div className="modal-foot">
-              <button className="btn backup" onClick={() => void createBackup()}>💾 Создать бэкап БД</button>
-              <button className="btn primary" onClick={() => setHistoryOpen(false)}>Закрыть</button>
+              <button className="btn gold backup" onClick={() => void createBackup()}>
+                <DatabaseBackup className="icon" />
+                Создать бэкап БД
+              </button>
+              <button className="btn primary" onClick={() => setHistoryOpen(false)}>
+                Закрыть
+              </button>
             </div>
           </div>
         </div>
