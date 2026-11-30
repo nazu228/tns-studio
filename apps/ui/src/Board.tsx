@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 
 export type HotBlocks = Record<string, boolean>;
 type Tone = "idle" | "busy" | "ok" | "warn" | "error";
@@ -435,50 +435,6 @@ export function Board({
   progress: number;
   tone: Tone;
 }) {
-  const sceneRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = sceneRef.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    let targetX = 0;
-    let targetY = 0;
-    let currentX = 0;
-    let currentY = 0;
-    let raf = 0;
-
-    const tick = () => {
-      currentX += (targetX - currentX) * 0.07;
-      currentY += (targetY - currentY) * 0.07;
-      el.style.setProperty("--rz", `${currentX * 1.5}deg`);
-      el.style.setProperty("--rx", `${currentY * 1.5}deg`);
-      if (Math.abs(targetX - currentX) > 0.001 || Math.abs(targetY - currentY) > 0.001) {
-        raf = requestAnimationFrame(tick);
-      } else {
-        raf = 0;
-      }
-    };
-
-    const move = (event: PointerEvent) => {
-      targetX = (event.clientX / window.innerWidth - 0.5) * 2;
-      targetY = (event.clientY / window.innerHeight - 0.5) * 2;
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
-    const reset = () => {
-      targetX = 0;
-      targetY = 0;
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
-
-    window.addEventListener("pointermove", move, { passive: true });
-    window.addEventListener("pointerleave", reset);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerleave", reset);
-      cancelAnimationFrame(raf);
-    };
-  }, []);
-
   const on = (id: string) => (hot?.[id] ? " on" : "");
   const core = isHot(hot, "core") || calculating ? " on busy" : "";
   const pll = isHot(hot, "pll") || calculating ? " on" : "";
@@ -488,24 +444,13 @@ export function Board({
     <div className={`bg tone-${tone}`} aria-hidden="true">
       <div className="bg-wash bg-wash-cyan" />
       <div className="bg-wash bg-wash-gold" />
-      <div className="bg-grid" />
 
-      <div className="chip-scene" ref={sceneRef}>
+      <div className="chip-scene">
         <div className="chip-tilt">
           <div className="chip-cast" />
-
-          <div className="socket">
-            <span className="socket-rail top" />
-            <span className="socket-rail bottom" />
-            <span className="socket-screw tl" />
-            <span className="socket-screw tr" />
-            <span className="socket-screw bl" />
-            <span className="socket-screw br" />
-          </div>
-
           <div className="chip-stack">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <span key={`slab${i}`} className="chip-slab" style={{ "--z": `${-i * 5}px` } as CSSProperties} />
+            {[0, 1, 2].map((i) => (
+              <span key={`slab${i}`} className="chip-slab" style={{ "--z": `${-i * 6}px` } as CSSProperties} />
             ))}
 
             <div className="chip-substrate">
@@ -607,7 +552,6 @@ export function Board({
 
       <div className="bg-sheen" />
       <div className="bg-vignette" />
-      <div className="bg-grain" />
     </div>
   );
 }

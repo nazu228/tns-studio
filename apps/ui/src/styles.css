@@ -193,18 +193,6 @@ button {
     0 34px 80px -40px rgba(28, 45, 70, 0.52),
     0 2px 6px -3px rgba(28, 45, 70, 0.16);
   overflow: hidden;
-  animation: console-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@keyframes console-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .console-scroll {
@@ -515,32 +503,6 @@ button {
 
 .stage-link.lit {
   background: repeating-linear-gradient(90deg, rgba(8, 145, 178, 0.55) 0 6px, transparent 6px 12px);
-}
-
-.stage-link i {
-  position: absolute;
-  top: -2px;
-  left: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--cyan-bright);
-  box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
-  opacity: 0;
-}
-
-.stage-link.lit i {
-  opacity: 1;
-  animation: link-run 2.2s linear infinite;
-}
-
-@keyframes link-run {
-  from {
-    transform: translateX(-8px);
-  }
-  to {
-    transform: translateX(calc(100% + 8px));
-  }
 }
 
 .pipeline-actions {
@@ -1796,16 +1758,6 @@ td.strong {
   opacity: 1;
 }
 
-.bg-grid {
-  position: absolute;
-  inset: -8%;
-  background-image:
-    linear-gradient(rgba(118, 142, 172, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(118, 142, 172, 0.05) 1px, transparent 1px);
-  background-size: 46px 46px;
-  mask-image: radial-gradient(58% 58% at 50% 42%, #000 0%, transparent 82%);
-}
-
 /* ---------- Сцена чипа ---------- */
 
 .chip-scene {
@@ -1824,11 +1776,10 @@ td.strong {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
-  transform: rotateX(calc(55deg + var(--rx, 0deg))) rotateZ(calc(-27deg + var(--rz, 0deg)));
-  will-change: transform;
+  transform: rotateX(55deg) rotateZ(-27deg);
 }
 
-/* Мягкая контактная тень на столе */
+/* Статичная контактная тень: рисуется один раз, не участвует в анимациях. */
 .chip-cast {
   position: absolute;
   inset: 1%;
@@ -1836,100 +1787,11 @@ td.strong {
   transform: translate3d(4%, 7%, -90px) scale(1.02);
   background: radial-gradient(
     ellipse at 50% 52%,
-    rgba(25, 38, 55, 0.34) 0%,
-    rgba(25, 38, 55, 0.14) 38%,
-    rgba(25, 38, 55, 0.04) 58%,
+    rgba(25, 38, 55, 0.28) 0%,
+    rgba(25, 38, 55, 0.12) 38%,
+    rgba(25, 38, 55, 0.03) 58%,
     transparent 72%
   );
-}
-
-/* ---------- Сокет ---------- */
-
-.socket {
-  position: absolute;
-  inset: 0;
-  border-radius: 9%;
-  transform: translateZ(-10px);
-  background:
-    linear-gradient(145deg, #f2ede3 0%, #cdc4b4 18%, #a89e8e 42%, #8e8475 58%, #c8c0b2 82%, #eee8dc 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -10px 24px rgba(55, 48, 38, 0.35),
-    0 30px 60px -30px rgba(35, 45, 60, 0.45);
-}
-
-.socket::before {
-  content: "";
-  position: absolute;
-  inset: 3.4%;
-  border-radius: 7.5%;
-  box-shadow:
-    inset 0 0 0 2px rgba(62, 55, 44, 0.18),
-    inset 0 12px 24px rgba(45, 40, 30, 0.24),
-    inset 0 -10px 20px rgba(255, 255, 255, 0.3);
-}
-
-.socket-rail {
-  position: absolute;
-  right: 12%;
-  left: 12%;
-  height: 3.2%;
-  border-radius: 5px;
-  background: linear-gradient(90deg, #8d8374, #ddd5c7 22%, #faf5ec 50%, #d1c8b9 76%, #8d8374);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 1px 2px rgba(60, 50, 35, 0.28);
-}
-
-.socket-rail.top {
-  top: 4.2%;
-}
-
-.socket-rail.bottom {
-  bottom: 4.2%;
-}
-
-.socket-screw {
-  position: absolute;
-  width: 2.9%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #f6f1e7, #c8bfb0 48%, #8a8172 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 2px 3px rgba(50, 42, 30, 0.4);
-}
-
-.socket-screw::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 52%;
-  height: 1.6px;
-  border-radius: 2px;
-  background: rgba(62, 52, 38, 0.55);
-  transform: translate(-50%, -50%) rotate(35deg);
-}
-
-.socket-screw.tl {
-  top: 4.2%;
-  left: 4.2%;
-}
-
-.socket-screw.tr {
-  top: 4.2%;
-  right: 4.2%;
-}
-
-.socket-screw.bl {
-  bottom: 4.2%;
-  left: 4.2%;
-}
-
-.socket-screw.br {
-  right: 4.2%;
-  bottom: 4.2%;
 }
 
 /* ---------- Пакет ---------- */
@@ -2110,17 +1972,7 @@ td.strong {
 }
 
 .die-zone.busy {
-  animation: zone-breathe 1.7s ease-in-out infinite;
-}
-
-@keyframes zone-breathe {
-  0%,
-  100% {
-    opacity: 0.28;
-  }
-  50% {
-    opacity: 0.62;
-  }
+  opacity: 0.5;
 }
 
 .die-bus {
@@ -2146,17 +1998,7 @@ td.strong {
 }
 
 .die-scan.on .die-scan-line {
-  opacity: 0.35;
-  animation: die-scan 2.8s linear infinite;
-}
-
-@keyframes die-scan {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(492px);
-  }
+  opacity: 0.18;
 }
 
 .die-wash {
@@ -2205,28 +2047,6 @@ td.strong {
   opacity: 0.78;
 }
 
-.chip-glass::after {
-  content: "";
-  position: absolute;
-  top: -22%;
-  bottom: -22%;
-  left: 0;
-  width: 26%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.52), transparent);
-  transform: translateX(-130%) rotate(8deg);
-  animation: glass-sweep 3.2s cubic-bezier(0.25, 0.8, 0.3, 1) 0.35s 1 both;
-}
-
-@keyframes glass-sweep {
-  0%,
-  100% {
-    transform: translateX(-130%) rotate(8deg);
-  }
-  50% {
-    transform: translateX(560%) rotate(8deg);
-  }
-}
-
 /* ---------- Атмосфера ---------- */
 
 .bg-sheen {
@@ -2235,11 +2055,11 @@ td.strong {
   z-index: 15;
   background: linear-gradient(
     115deg,
-    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.42) 0%,
     transparent 26%,
-    rgba(255, 255, 255, 0.1) 47%,
+    rgba(255, 255, 255, 0.08) 47%,
     transparent 62%,
-    rgba(255, 255, 255, 0.28) 100%
+    rgba(255, 255, 255, 0.22) 100%
   );
   opacity: 0.55;
 }
@@ -2252,15 +2072,6 @@ td.strong {
     inset 0 1px 0 rgba(255, 255, 255, 0.8),
     inset 0 0 160px rgba(140, 160, 188, 0.22),
     inset 0 0 40px rgba(140, 160, 188, 0.14);
-}
-
-.bg-grain {
-  position: absolute;
-  inset: 0;
-  z-index: 17;
-  background-image: radial-gradient(rgba(70, 90, 125, 0.16) 0.6px, transparent 0.8px);
-  background-size: 4px 4px;
-  opacity: 0.18;
 }
 
 /* ============================================================

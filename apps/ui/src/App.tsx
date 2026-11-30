@@ -255,9 +255,7 @@ function Pipeline({
         </span>
         <span className={`led ${sourceReady ? (sourceWarn ? "warn" : "ok") : ""}`} />
       </div>
-      <span className={`stage-link ${sourceReady ? "lit" : ""}`}>
-        <i />
-      </span>
+      <span className={`stage-link ${sourceReady ? "lit" : ""}`} />
       <div className={`stage-node core ${calculating || hasResults ? "active" : ""}`}>
         <span className="node-orb">
           <Cpu className="icon" />
@@ -268,9 +266,7 @@ function Pipeline({
         </span>
         <span className={`led ${coreLed}`} />
       </div>
-      <span className={`stage-link ${calculating || hasResults ? "lit" : ""}`}>
-        <i />
-      </span>
+      <span className={`stage-link ${calculating || hasResults ? "lit" : ""}`} />
       <div className={`stage-node writer ${hasResults && !calculating ? "active" : ""}`}>
         <span className="node-orb">
           <FileSpreadsheet className="icon" />
@@ -328,6 +324,7 @@ export default function App() {
   const modeRef = useRef<Mode>(mode);
   const processingKindRef = useRef<Tab | null>(null);
   const cancelledRef = useRef(false);
+  const lastProgressAt = useRef(0);
 
   const setStatusLine = (text: string, tone: LedTone = "idle") => {
     setStatus(text);
@@ -342,6 +339,10 @@ export default function App() {
     let disposed = false;
     let unlisten: (() => void) | null = null;
     listenProcessProgress((event) => {
+      const now = performance.now();
+      if (event.percent < 100 && now - lastProgressAt.current < 80) return;
+      lastProgressAt.current = now;
+
       let percent = clamp(event.percent, 0, 100);
       if (modeRef.current === "both" && processingKindRef.current === "dom") {
         percent = clamp(event.percent * 0.45, 5, 45);
