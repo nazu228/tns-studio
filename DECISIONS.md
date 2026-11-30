@@ -245,3 +245,13 @@
 **Why:** the drag script requires the permission; without it the attribute is a no-op. The `data-tauri-drag-region` attribute is not inherited, so each non-clickable layer needs its own marker.
 
 **Consequence:** the whole empty titlebar, brand chip/text and status pill drag the window; the minimize/maximize/close buttons still work. Double-click maximize is already covered by `core:window:default`'s `allow-internal-toggle-maximize`. Verify by actually dragging the release window, not just by checking the attributes.
+
+## 2026-11-30 - GitHub is the release source; 0.3.0 publishes the redesign
+
+**Context:** the redesign was committed only on local `redesign-shell`; local `parity-harness` was two docs commits ahead of origin, and `main` was still the legacy PySide6 snapshot. GitHub's latest release `v0.2.2` contained the old UI with the same version number as the local redesign, so it could not be used as an update target. The owner asked for a full GitHub sync, a maintainable release path, and the ability to get new versions from GitHub.
+
+**Decision:** fast-forward `parity-harness` and `main` to the redesign commit (both are descendants of their current tips, so this is non-destructive), bump the app to `0.3.0`, and publish through the existing tag-driven `release.yml` with the already-configured signing secrets. Keep the release assets and `latest.json` on GitHub Releases. Connect the existing Rust `update_check` command to a footer "Обновления" modal; it reads the GitHub updater endpoint and opens the release page for a manual installer download through a whitelisted `open_url` command. Automatic download/install is deliberately not added yet.
+
+**Why:** the existing workflow is proven by the signed `v0.2.2` release and avoids inventing a second distribution path. Fast-forwarding keeps history and makes `main` the current landing branch without a force push. The manual update check gives the owner a clear path to new builds while keeping the app in control of when a signed installer runs. The Git tag remains the single release switch.
+
+**Consequence:** `main` and `parity-harness` both contain the redesign; `redesign-shell` is pushed for history. `v0.3.0` triggers CI/Release, producing the signed NSIS installer, `.sig`, and `latest.json`. The footer version comes from Tauri `getVersion`, so future version bumps update UI automatically. The release checklist lives in `docs/RELEASING.md`. Future versions only need version bumps, `RELEASE_NOTES.md`, a full verify, and a new tag; secrets stay in GitHub.
